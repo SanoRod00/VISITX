@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -61,6 +62,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   seq INTEGER NOT NULL DEFAULT 0,
   started_at TEXT NOT NULL,
   ended_at TEXT,
+  updated_at TEXT,
   PRIMARY KEY (business_id, ref)
 );
 CREATE TABLE IF NOT EXISTS replies (
@@ -98,6 +100,9 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as connection:
             connection.executescript(SCHEMA)
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(sessions)")}
+            if "updated_at" not in columns:  # databases made before the column
+                connection.execute("ALTER TABLE sessions ADD COLUMN updated_at TEXT")
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -169,3 +174,182 @@ class Database:
                 else None
             ),
         }
+
+    # ---- studio: tours ---------------------------------------------------
+
+    def publish_tour(self, business_id: str, ref: str, tour: dict) -> dict:
+        """Replace the public copy of one tour. Raises Problem 409 when
+        another tour holds the join code."""
+        from .problems import Problem
+
+        code = tour["joinCode"]
+        stops = tour["stops"]
+        with self.connection() as connection:
+            holder = connection.execute(
+                "SELECT business_id, ref FROM tours WHERE join_code = ?", (code,)
+            ).fetchone()
+            if holder is not None and (holder["business_id"], holder["ref"]) != (business_id, ref):
+                raise Problem(409, "join-code-taken", "Another tour uses this join code.")
+            current = connection.execute(
+                "SELECT fingerprint, join_code FROM tours WHERE business_id = ? AND ref = ?",
+                (business_id, ref),
+            ).fetchone()
+            if current is not None and current["fingerprint"] == tour["fingerprint"]:
+                count = connection.execute(
+                    "SELECT COUNT(*) FROM stops WHERE business_id = ? AND tour_ref = ?",
+                    (business_id, ref),
+                ).fetchone()[0]
+                return {"ref": ref, "joinCode": current["join_code"], "stops": count,
+                        "fingerprint": tour["fingerprint"], "unchanged": True}
+            connection.execute(
+                "INSERT INTO tours (business_id, ref, join_code, title, venue_name, sign_language, "
+                "fingerprint, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(business_id, ref) DO UPDATE SET join_code = excluded.join_code, "
+                "title = excluded.title, venue_name = excluded.venue_name, "
+                "sign_language = excluded.sign_language, fingerprint = excluded.fingerprint, "
+                "published_at = excluded.published_at",
+                (business_id, ref, code, tour["title"], tour["venue"]["name"],
+                 tour["signLanguage"], tour["fingerprint"], now_iso()),
+            )
+            connection.execute(
+                "DELETE FROM stops WHERE business_id = ? AND tour_ref = ?", (business_id, ref)
+            )
+            for stop in stops:
+                # A stop ref moved from another tour of this business moves here.
+                connection.execute(
+                    "DELETE FROM stops WHERE business_id = ? AND ref = ?",
+                    (business_id, stop["ref"]),
+                )
+                connection.execute(
+                    "INSERT INTO stops (business_id, tour_ref, ref, position, body) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (business_id, ref, stop["ref"], stop["position"],
+                     json.dumps(stop, separators=(",", ":"))),
+                )
+        return {"ref": ref, "joinCode": code, "stops": len(stops),
+                "fingerprint": tour["fingerprint"], "unchanged": False}
+
+    def delete_tour(self, business_id: str, ref: str) -> None:
+        with self.connection() as connection:
+            connection.execute(
+                "DELETE FROM stops WHERE business_id = ? AND tour_ref = ?", (business_id, ref)
+            )
+            connection.execute(
+                "UPDATE sessions SET status = 'ended', ended_at = ? "
+                "WHERE business_id = ? AND tour_ref = ? AND status = 'live'",
+                (now_iso(), business_id, ref),
+            )
+            connection.execute(
+                "DELETE FROM tours WHERE business_id = ? AND ref = ?", (business_id, ref)
+            )
+
+    # ---- studio: sessions --------------------------------------------------
+
+    def tour_row(self, business_id: str, ref: str) -> sqlite3.Row | None:
+        with self.connection() as connection:
+            return connection.execute(
+                "SELECT t.join_code, (SELECT COUNT(*) FROM stops s WHERE s.business_id = "
+                "t.business_id AND s.tour_ref = t.ref) AS stop_count "
+                "FROM tours t WHERE t.business_id = ? AND t.ref = ?",
+                (business_id, ref),
+            ).fetchone()
+
+    def session_row(self, business_id: str, ref: str) -> sqlite3.Row | None:
+        with self.connection() as connection:
+            return connection.execute(
+                "SELECT ref, tour_ref, position, status, seq, started_at, ended_at, updated_at "
+                "FROM sessions WHERE business_id = ? AND ref = ?",
+                (business_id, ref),
+            ).fetchone()
+
+    def live_session_refs(self, business_id: str, tour_ref: str) -> list[str]:
+        with self.connection() as connection:
+            return [
+                row["ref"]
+                for row in connection.execute(
+                    "SELECT ref FROM sessions WHERE business_id = ? AND tour_ref = ? "
+                    "AND status = 'live'",
+                    (business_id, tour_ref),
+                ).fetchall()
+            ]
+
+    def start_session(self, business_id: str, ref: str, tour_ref: str) -> list[str]:
+        """Create the session, ending any other live one of that tour.
+        Returns the refs of the sessions it ended. Starting the same ref
+        again changes nothing (the Studio's Send again may repeat it)."""
+        with self.connection() as connection:
+            existing = connection.execute(
+                "SELECT tour_ref FROM sessions WHERE business_id = ? AND ref = ?",
+                (business_id, ref),
+            ).fetchone()
+            if existing is not None:
+                return []
+            ended = [
+                row["ref"]
+                for row in connection.execute(
+                    "SELECT ref FROM sessions WHERE business_id = ? AND tour_ref = ? "
+                    "AND status = 'live'",
+                    (business_id, tour_ref),
+                ).fetchall()
+            ]
+            connection.execute(
+                "UPDATE sessions SET status = 'ended', ended_at = ?, updated_at = ?, "
+                "seq = seq + 1 WHERE business_id = ? AND tour_ref = ? AND status = 'live'",
+                (now_iso(), now_iso(), business_id, tour_ref),
+            )
+            connection.execute(
+                "INSERT INTO sessions (business_id, ref, tour_ref, position, status, seq, "
+                "started_at, updated_at) VALUES (?, ?, ?, 1, 'live', 0, ?, ?)",
+                (business_id, ref, tour_ref, now_iso(), now_iso()),
+            )
+        return ended
+
+    def cue_session(self, business_id: str, ref: str, position: int) -> dict:
+        at = now_iso()
+        with self.connection() as connection:
+            connection.execute(
+                "UPDATE sessions SET position = ?, seq = seq + 1, updated_at = ? "
+                "WHERE business_id = ? AND ref = ? AND status = 'live'",
+                (position, at, business_id, ref),
+            )
+            seq = connection.execute(
+                "SELECT seq FROM sessions WHERE business_id = ? AND ref = ?", (business_id, ref)
+            ).fetchone()["seq"]
+        return {"position": position, "seq": seq, "at": at}
+
+    def end_session(self, business_id: str, ref: str) -> dict | None:
+        """End a live session. None when it had already ended."""
+        at = now_iso()
+        with self.connection() as connection:
+            changed = connection.execute(
+                "UPDATE sessions SET status = 'ended', ended_at = ?, updated_at = ?, "
+                "seq = seq + 1 WHERE business_id = ? AND ref = ? AND status = 'live'",
+                (at, at, business_id, ref),
+            ).rowcount
+            if changed == 0:
+                return None
+            seq = connection.execute(
+                "SELECT seq FROM sessions WHERE business_id = ? AND ref = ?", (business_id, ref)
+            ).fetchone()["seq"]
+        return {"seq": seq, "at": at}
+
+    # ---- public: live ----------------------------------------------------
+
+    def live_by_code(self, join_code: str) -> dict | None:
+        """The live session of the tour with this join code, or None."""
+        with self.connection() as connection:
+            row = connection.execute(
+                "SELECT s.business_id, s.tour_ref, s.ref, s.position, s.status, s.seq, "
+                "s.started_at, COALESCE(s.updated_at, s.started_at) AS updated_at "
+                "FROM tours t JOIN sessions s ON s.business_id = t.business_id "
+                "AND s.tour_ref = t.ref WHERE t.join_code = ? AND s.status = 'live' "
+                "ORDER BY s.started_at DESC LIMIT 1",
+                (join_code.upper(),),
+            ).fetchone()
+        if row is None:
+            return None
+        return dict(row)
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

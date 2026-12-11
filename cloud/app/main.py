@@ -1,16 +1,31 @@
-"""FastAPI application factory for the VisitX cloud."""
+"""FastAPI application factory for the VisitX cloud (docs/SPEC.md)."""
 
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+import asyncio
+import re
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .auth import issue_access_token, require_studio_member
 from .config import Settings
+from .cors import PegCors
 from .database import Database
-from .problems import http_exception_handler, problem
+from .live import Event, Hub
+from .problems import (
+    Problem, http_exception_handler, problem, problem_handler, validation_handler,
+)
+
+REF = r"^[a-z0-9_-]{1,64}$"
+JOIN_CODE = r"^[A-Za-z0-9]{4,12}$"
+FORMATS = {"sign", "audio", "picture", "captions", "text"}
+PING_SECONDS = 15.0
 
 
 class DevelopmentSignIn(BaseModel):
@@ -23,18 +38,100 @@ class DevelopmentSignIn(BaseModel):
     role: str
 
 
+class Media(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+    bytes: int | None = Field(default=0, ge=0)
+
+    @field_validator("url")
+    @classmethod
+    def web_url(cls, value: str) -> str:
+        if not (value.startswith("https://") or value.startswith("http://")):
+            raise ValueError("must be an http or https URL")
+        return value
+
+
+class PublishedStop(BaseModel):
+    ref: str = Field(pattern=REF)
+    position: int = Field(ge=0)
+    title: str = Field(min_length=1, max_length=300)
+    text: str = Field(max_length=10000)
+    simpleText: str | None = Field(default="", max_length=10000)
+    markerId: int | None = None
+    pictureSteps: list[str] | str | None = None
+    audioDescription: str | None = Field(default="", max_length=10000)
+    media: dict[Literal["sign", "audio", "picture"], Media] = Field(default_factory=dict)
+
+    @field_validator("pictureSteps")
+    @classmethod
+    def steps_list(cls, value: list[str] | str | None) -> list[str]:
+        # A Workpeg text column may hold the steps one per line.
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [line.strip() for line in value.splitlines() if line.strip()]
+        return value
+
+
+class Venue(BaseModel):
+    ref: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="", max_length=300)
+
+
+class PublishTour(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    joinCode: str = Field(pattern=JOIN_CODE)
+    signLanguage: str = Field(default="asl", min_length=1, max_length=20)
+    venue: Venue
+    fingerprint: str = Field(min_length=1, max_length=128)
+    stops: list[PublishedStop] = Field(max_length=200)
+
+
+class StartSession(BaseModel):
+    ref: str = Field(pattern=REF)
+    tourRef: str = Field(pattern=REF)
+
+
+class Cue(BaseModel):
+    position: int
+
+
+class Caption(BaseModel):
+    text: str = Field(max_length=500)
+    final: bool = False
+
+
+class Alert(BaseModel):
+    type: Literal["evacuate", "pause", "info"]
+    message: str = Field(default="", max_length=500)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_environment()
     settings.media_path.mkdir(parents=True, exist_ok=True)
     database = Database(settings.database_path)
-    application = FastAPI(title="VisitX cloud", docs_url=None, redoc_url=None)
+    hub = Hub()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        database.initialize()
+        yield
+
+    application = FastAPI(title="VisitX cloud", docs_url=None, redoc_url=None,
+                          openapi_url=None, lifespan=lifespan)
     application.state.settings = settings
     application.state.database = database
+    application.state.hub = hub
+    application.add_exception_handler(Problem, problem_handler)
     application.add_exception_handler(HTTPException, http_exception_handler)
+    application.add_exception_handler(RequestValidationError, validation_handler)
+    application.add_middleware(PegCors, origins=settings.peg_origins)
 
-    @application.on_event("startup")
-    async def initialize_database() -> None:
-        database.initialize()
+    def ref_ok(value: str, what: str) -> str:
+        if not re.fullmatch(REF, value):
+            raise Problem(422, "invalid", f"{what}: must be 1 to 64 of a-z, 0-9, - and _")
+        return value
+
+    # ---- health and sign-in ---------------------------------------------
 
     @application.get("/api/v1/health")
     async def health() -> dict[str, bool]:
@@ -43,9 +140,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.post("/api/v1/auth/dev-sign-in")
     async def development_sign_in(input: DevelopmentSignIn) -> JSONResponse:
         if not settings.debug or not settings.dev_sign_in:
-            return problem(404, "not-found", "Not found")
+            return problem(404, "not-found")
         if input.role not in {"owner", "admin", "member"}:
-            return problem(403, "guest-refused", "Guest access is not allowed")
+            return problem(403, "guest-refused", detail="Guests cannot use the Studio.")
         member = database.upsert_development_member(
             input.business_id, input.business_name, input.subject, input.name, input.role
         )
@@ -59,30 +156,186 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
         )
 
+    # ---- studio: tours --------------------------------------------------
+
+    @application.get("/api/v1/studio/whoami")
+    async def studio_whoami(member: dict = Depends(require_studio_member)) -> dict:
+        return member
+
+    @application.put("/api/v1/studio/tours/{ref}")
+    async def publish(ref: str, body: PublishTour,
+                      member: dict = Depends(require_studio_member)) -> JSONResponse:
+        ref_ok(ref, "ref")
+        tour = body.model_dump()
+        tour["joinCode"] = tour["joinCode"].upper()
+        refs = [stop["ref"] for stop in tour["stops"]]
+        if len(set(refs)) != len(refs):
+            raise Problem(422, "invalid", "stops: two stops share a ref")
+        tour["stops"] = sorted(tour["stops"], key=lambda stop: stop["position"])
+        return JSONResponse(database.publish_tour(member["business"], ref, tour))
+
+    @application.delete("/api/v1/studio/tours/{ref}")
+    async def unpublish(ref: str, member: dict = Depends(require_studio_member)) -> Response:
+        ref_ok(ref, "ref")
+        business = member["business"]
+        for session_ref in database.live_session_refs(business, ref):
+            ended = database.end_session(business, session_ref)
+            if ended is not None:
+                hub.publish((business, ref), Event("end", ended, ended["seq"]))
+        database.delete_tour(business, ref)
+        return Response(status_code=204)
+
+    # ---- studio: sessions -----------------------------------------------
+
+    def live_session(business: str, ref: str):
+        ref_ok(ref, "ref")
+        row = database.session_row(business, ref)
+        if row is None:
+            raise Problem(404, "session-not-found", "No session with this ref.")
+        if row["status"] != "live":
+            raise Problem(409, "session-ended", "This session has ended.")
+        return row
+
+    @application.post("/api/v1/studio/sessions")
+    async def start_session(body: StartSession,
+                            member: dict = Depends(require_studio_member)) -> JSONResponse:
+        business = member["business"]
+        tour = database.tour_row(business, body.tourRef)
+        if tour is None:
+            raise Problem(404, "tour-not-found", "Publish the tour first.")
+        existing = database.session_row(business, body.ref)
+        if existing is not None and existing["tour_ref"] != body.tourRef:
+            raise Problem(409, "session-ref-taken", "This ref belongs to another tour.")
+        ended = database.start_session(business, body.ref, body.tourRef)
+        key = (business, body.tourRef)
+        for old in ended:
+            row = database.session_row(business, old)
+            hub.publish(key, Event("end", {"seq": row["seq"], "at": row["ended_at"]}, row["seq"]))
+        row = database.session_row(business, body.ref)
+        return JSONResponse(
+            {"ref": body.ref, "joinCode": tour["join_code"], "position": row["position"]},
+            status_code=201,
+        )
+
+    @application.post("/api/v1/studio/sessions/{ref}/cue")
+    async def cue(ref: str, body: Cue, member: dict = Depends(require_studio_member)) -> dict:
+        business = member["business"]
+        row = live_session(business, ref)
+        tour = database.tour_row(business, row["tour_ref"])
+        count = tour["stop_count"] if tour is not None else 0
+        if body.position < 1 or body.position > count:
+            raise Problem(422, "position-invalid", f"position: must be 1 to {count}")
+        moved = database.cue_session(business, ref, body.position)
+        hub.publish((business, row["tour_ref"]), Event("cue", moved, moved["seq"]))
+        return moved
+
+    @application.post("/api/v1/studio/sessions/{ref}/captions")
+    async def captions(ref: str, body: Caption,
+                       member: dict = Depends(require_studio_member)) -> Response:
+        row = live_session(member["business"], ref)
+        hub.publish((member["business"], row["tour_ref"]),
+                    Event("caption", {"text": body.text, "final": body.final}))
+        return Response(status_code=204)
+
+    @application.post("/api/v1/studio/sessions/{ref}/alert")
+    async def alert(ref: str, body: Alert,
+                    member: dict = Depends(require_studio_member)) -> Response:
+        row = live_session(member["business"], ref)
+        hub.publish((member["business"], row["tour_ref"]),
+                    Event("alert", {"type": body.type, "message": body.message}))
+        return Response(status_code=204)
+
+    @application.post("/api/v1/studio/sessions/{ref}/end")
+    async def end(ref: str, member: dict = Depends(require_studio_member)) -> Response:
+        business = member["business"]
+        ref_ok(ref, "ref")
+        row = database.session_row(business, ref)
+        if row is None:
+            raise Problem(404, "session-not-found", "No session with this ref.")
+        ended = database.end_session(business, ref)
+        if ended is not None:  # ending twice is not an error
+            hub.publish((business, row["tour_ref"]), Event("end", ended, ended["seq"]))
+        return Response(status_code=204)
+
+    @application.get("/api/v1/studio/sessions/{ref}/state")
+    async def studio_state(ref: str, member: dict = Depends(require_studio_member)) -> dict:
+        ref_ok(ref, "ref")
+        row = database.session_row(member["business"], ref)
+        if row is None:
+            raise Problem(404, "session-not-found", "No session with this ref.")
+        joined = hub.count((member["business"], row["tour_ref"])) if row["status"] == "live" else 0
+        return {"position": row["position"], "status": row["status"], "seq": row["seq"],
+                "joined": {"count": joined, "formats": {}}}
+
+    # ---- public ---------------------------------------------------------
+
     @application.get("/api/v1/tours/{join_code}")
     async def tour(join_code: str) -> JSONResponse:
         public_tour = database.public_tour(join_code)
         if public_tour is None:
-            return problem(404, "tour-not-found", "Tour not found")
+            return problem(404, "tour-not-found")
+        if public_tour["live"] is not None:
+            public_tour["live"] = {"position": public_tour["live"]["position"],
+                                   "status": public_tour["live"]["status"]}
         return JSONResponse(public_tour)
 
     @application.get("/api/v1/tours/{join_code}/pack")
     async def pack(join_code: str, format: str) -> JSONResponse:
-        if format not in {"sign", "audio", "picture", "captions", "text"}:
-            return problem(422, "format-invalid", "Invalid format")
+        if format not in FORMATS:
+            return problem(422, "format-invalid")
         public_tour = database.public_tour(join_code)
         if public_tour is None:
-            return problem(404, "tour-not-found", "Tour not found")
+            return problem(404, "tour-not-found")
         files = []
         for stop in public_tour["stops"]:
             media = stop.get("media", {}).get(format)
             if media:
-                files.append({"url": media["url"], "bytes": media.get("bytes", 0)})
+                files.append({"url": media["url"], "bytes": media.get("bytes") or 0})
         return JSONResponse({"files": files, "totalBytes": sum(item["bytes"] for item in files)})
 
-    @application.get("/api/v1/studio/whoami")
-    async def studio_whoami(member: dict[str, str] = Depends(require_studio_member)) -> dict[str, str]:
-        return member
+    def state_of(row) -> dict:
+        return {"position": row["position"], "status": row["status"], "seq": row["seq"],
+                "at": row["updated_at"] or row["started_at"]}
+
+    @application.get("/api/v1/tours/{join_code}/live/state")
+    async def live_state(join_code: str, response: Response) -> dict:
+        live = database.live_by_code(join_code)
+        if live is None:
+            raise Problem(404, "not-live", "No session of this tour is live.")
+        response.headers["Cache-Control"] = "no-store"
+        return state_of(live)
+
+    @application.get("/api/v1/tours/{join_code}/live/stream")
+    async def live_stream(join_code: str, request: Request) -> StreamingResponse:
+        live = database.live_by_code(join_code)
+        if live is None:
+            raise Problem(404, "not-live", "No session of this tour is live.")
+        key = (live["business_id"], live["tour_ref"])
+        queue = hub.subscribe(key)
+
+        async def events():
+            try:
+                yield "retry: 2000\n\n"
+                yield Event("hello", state_of(live), live["seq"]).encode()
+                while True:
+                    try:
+                        event = await asyncio.wait_for(queue.get(), PING_SECONDS)
+                    except asyncio.TimeoutError:
+                        if await request.is_disconnected() or queue not in hub.listeners.get(key, ()):
+                            return
+                        yield ": ping\n\n"
+                        continue
+                    yield event.encode()
+                    if event.name == "end":
+                        return
+            finally:
+                hub.unsubscribe(key, queue)
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     application.mount("/media", StaticFiles(directory=settings.media_path), name="media")
     return application

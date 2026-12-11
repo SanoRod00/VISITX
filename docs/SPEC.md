@@ -171,7 +171,7 @@ Auth kinds:
 |---|---|---|---|
 | `PUT /studio/tours/:ref` | studio | `{"title", "joinCode", "signLanguage", "venue": {"ref", "name"}, "fingerprint", "stops": [published stop]}` | `200 {"ref", "joinCode", "stops": <count>, "fingerprint", "unchanged"}`; `409 join-code-taken` when another business holds the code; `422` with `detail` naming the first bad field |
 | `DELETE /studio/tours/:ref` | studio | none | `204`; the tour disappears from the public routes |
-| `POST /studio/sessions` | studio | `{"ref", "tourRef"}` | `201 {"ref", "joinCode", "position": 1}`; ends any other live session of that tour; `404` if the tour is not published |
+| `POST /studio/sessions` | studio | `{"ref", "tourRef"}` | `201 {"ref", "joinCode", "position": 1}`; ends any other live session of that tour; `404` if the tour is not published; starting a ref that exists changes nothing |
 | `POST /studio/sessions/:ref/cue` | studio | `{"position"}` | `200 {"position", "seq", "at"}`; broadcasts `cue`; `409 session-ended`; `422` if position is outside 1..stops |
 | `POST /studio/sessions/:ref/captions` | studio | `{"text", "final"}` | `204`; broadcasts `caption`; text at most 500 chars |
 | `POST /studio/sessions/:ref/alert` | studio | `{"type": "evacuate" \| "pause" \| "info", "message"}` | `204`; broadcasts `alert` |
@@ -182,6 +182,9 @@ Auth kinds:
 | `GET /studio/stats?limit=500` | studio | none | `200 {"events": [{"id", "type", "format", "tourRef", "stopRef", "createdAt"}]}`; leased 120 s |
 | `POST /studio/stats/ack` | studio | `{"ids": [...]}` | `200 {"deleted": n}` |
 
+- A cue's `position` is the 1-based place of the stop among the tour's published stops,
+  ordered by their `position` field; phones show `stops[position - 1]`.
+- Ending a session that has already ended answers `204` and changes nothing.
 - Publish sends only `ready` stops, with their media URLs read from `visitx-media`. A
   publish replaces the whole public copy of that tour. `fingerprint` is a digest of the body
   the Studio computed; when it equals the stored one the cloud answers `200` with
