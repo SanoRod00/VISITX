@@ -2,14 +2,13 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 type Props = {
   title: string;
-  eyebrow?: string;
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
 };
 
 // Every screen has one h1 that receives focus on arrival, so screen readers start at the top.
-export function Screen({ title, eyebrow, subtitle, children, footer }: Props) {
+export function Screen({ title, subtitle, children, footer }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -20,7 +19,6 @@ export function Screen({ title, eyebrow, subtitle, children, footer }: Props) {
   return (
     <main className="screen">
       <header className="screen-header">
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1 ref={headingRef} tabIndex={-1}>
           {title}
         </h1>
