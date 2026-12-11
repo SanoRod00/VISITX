@@ -1,0 +1,48 @@
+# VisitX data layer (Workpeg Tables)
+
+Seven tables, one per entity in [docs/SPEC.md](../docs/SPEC.md). Each table has a label that is
+its table `namespace` and its `alias`. The tables belong to the `visitx` peg, and their
+permission is `760`: the owner can do everything, staff can read and write, and guests
+see nothing.
+
+The tables and the demo seed are created by `SetupPage` in [ui/pages/setup.py](ui/pages/setup.py),
+from a button a person presses. Running it twice is safe.
+
+## Ids
+
+Workpeg gives every row a numeric `id`, but VisitX keeps its own text id in a `ref`
+column. The cloud SQLite `id` holds the same value. Links between tables store the other
+row's `ref` in the column named in SPEC.md (`venue_id`, `tour_id`, `stop_id`,
+`session_id`), so the cloud and Workpeg use the same ids.
+
+## Tables
+
+| Label | Columns (`*` required) |
+|---|---|
+| `visitx-venues` | `ref`*, `name`* |
+| `visitx-tours` | `ref`*, `venue_id`*, `title`*, `join_code`*, `sign_language` |
+| `visitx-stops` | `ref`*, `tour_id`*, `position`* (number), `title`*, `text`*, `simple_text`, `marker_id` (number), `status`* (draft, approved, ready), `picture_steps` (list of text), `audio_description` |
+| `visitx-media` | `ref`*, `stop_id`*, `format`* (sign, audio, picture, captions, text), `url`*, `cache_hash`*, `bytes` (number), `created_at` (datetime) |
+| `visitx-sessions` | `ref`*, `tour_id`*, `guide_token`*, `current_position` (number), `status`* (live, ended), `started_at` (datetime) |
+| `visitx-replies` | `session_id`*, `visitor_id`*, `card_id`, `text`, `created_at` (datetime) |
+| `visitx-stat-events` | `type`*, `venue_id`, `tour_id`, `format`, `stop_id`, `created_at` (datetime) |
+
+The `status` and `format` columns use the `mutable_select` type and store the
+lowercase value. `replies` and `stat_events` use the Workpeg row `id` instead of a `ref`.
+
+## How this differs from SPEC.md
+
+- `stops` also has `picture_steps` and `audio_description`, taken from
+  `docs/demo/demo-tour.json`. SPEC.md's SQL does not have these columns yet.
+- `replies` is not in SPEC.md's SQL. Its fields come from
+  `POST /api/sessions/:id/replies`.
+- Workpeg has no default values or unique constraints. The seed writes
+  `sign_language` and `status` explicitly, and `join_code` uniqueness must be
+  checked in code.
+
+## Demo seed
+
+The seed writes the venue `kigali-heritage-museum`, the tour `museum-highlights`
+(join code `DEMO1`, sign language `asl`) and the stops `museum-highlights-1` to
+`museum-highlights-4`. Every stop starts as `draft`. The stop text is copied into
+`setup.py`, because a peg cannot read `docs/`, so keep both files the same.
