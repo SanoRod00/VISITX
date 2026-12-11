@@ -279,6 +279,9 @@ including a ping, arrives for 20 s:
 
 ## Hosting
 
+- Local: `cloud/dev.ps1` serves `https://localhost:8787` with a mkcert certificate in
+  `cloud/certs/` (gitignored), because the dev Studio page is https. `store.cloud_api` is
+  `https://localhost:8787/api/v1` until the ngrok domain is set.
 - Development: one FastAPI process serves `/api/v1/*` and the built `visit/dist` at `/`, so
   phones use one origin. It is reached through ngrok on a reserved static domain
   (`https://<NGROK_DOMAIN>`), because the sign-in redirect URI must match exactly.

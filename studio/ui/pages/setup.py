@@ -562,7 +562,8 @@ class SetupPage(App):
 
     async def make_demo_ready(self):
         """Mock media rows for each DEMO1 stop, then status ready. Safe to
-        press twice: a media row whose ref exists is skipped, and a stop
+        press twice: a media row whose ref exists only has its url brought in
+        line with store.cloud_api, and a stop
         that is ready is written ready again."""
         if self.working or self.readying:
             return
@@ -601,7 +602,18 @@ class SetupPage(App):
                                              + d.get("ref", ""))
                                 await workpeg.update_row(
                                     self.t_media, m["id"], {"data": row})
-                    elif not (row["ref"] in have):
+                    elif row["ref"] in have:
+                        # Same file, maybe an older cloud address: keep
+                        # the url in step with store.cloud_api.
+                        for m in media:
+                            if (m["data"].get("ref", "") == row["ref"]
+                                    and m["data"].get("url", "")
+                                    != row["url"]):
+                                self.step = ("updating the " + row["format"]
+                                             + " row of " + d.get("ref", ""))
+                                await workpeg.update_row(
+                                    self.t_media, m["id"], {"data": row})
+                    else:
                         top = top + 1000
                         await workpeg.add_row(self.t_media,
                                               {"data": row, "position": top})

@@ -10,8 +10,14 @@ media-provider keys.
 C:\Users\mpano\AppData\Local\Python\pythoncore-3.14-64\python.exe -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
-.\.venv\Scripts\uvicorn.exe app.main:create_app --factory --host 127.0.0.1 --port 8787
+.\dev.ps1 cert    # once: a mkcert certificate for localhost in cloud/certs/
+.\dev.ps1         # serves https://localhost:8787
 ```
+
+The Studio page is https, so the cloud serves https too: `dev.ps1 cert` runs
+`mkcert -install` and writes `certs/localhost.pem` and `certs/localhost-key.pem`
+(gitignored). `.\dev.ps1 test` runs the tests, which start their own plain
+http server.
 
 Set a unique `VISITX_SECRET` in `.env`; it is required even for local runs.
 The service serves generated demo media from `/media/` using `cloud/media/`.

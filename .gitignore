@@ -10,5 +10,6 @@ __pycache__/
 .venv/
 .DS_Store
 cloud/data/
+cloud/certs/
 *.sqlite3
 .pytest_cache/
