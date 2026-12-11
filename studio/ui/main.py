@@ -73,7 +73,7 @@ class Main(Router):
     # in the Store. Dev: the local FastAPI; switch to
     # https://<NGROK_DOMAIN>/api/v1 once the tunnel is reserved.
     store = Store(business="", page_title="",
-                  cloud_api="http://localhost:8000/api/v1")
+                  cloud_api="http://localhost:8787/api/v1")
     routes = [
         Route("/", Landing),
         Shell(AppShell, "/b/[business_id]", [
