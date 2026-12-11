@@ -1,20 +1,19 @@
 """Live tour (/live): the guide's screen for the demo tour, join code DEMO1.
 
 "Start tour" adds a sessions row. Next and Back move current_position on
-that row; every visitor phone follows it through the cloud. Replies sent
+that row. Every change is saved in Workpeg first (the record), then sent to
+the VisitX cloud (the broadcast), which pushes it to visitors' phones over
+SSE (docs/SPEC.md, /studio/sessions). If the cloud call fails, the row is
+already right: the page says so and offers to send it again. Replies sent
 from visitor phones land in the replies table and show here, newest first.
 
-The guide token. A page cannot make a secret: the compiled peg has no
-secure random source and no hashing, and anything it made would be public
-code. So this page never makes, sees or stores a raw token. The sessions
-row's guide_token column starts as "pending"; whatever mints the real
-token (the cloud, through the VisitX Function) writes only its sha256
-hash there, as "sha256:<hex>". This page does not need the token: it moves
-the tour by saving the row with the signed-in person's own session.
+The guide's authority is their Workpeg sign-in, carried to the cloud as a
+short-lived access token kept only in this page's State. The sessions
+row's guide_token column is unused and stays "pending".
 """
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Modal, StatusBanner, biz_url, clock, dates, navigate,
+    Button, Modal, StatusBanner, biz_url, clock, dates, http, navigate,
     on_table_change, set_title, store, toast, workpeg,
 )
 
@@ -28,6 +27,10 @@ REPLIES = "visitx-replies"
 JOIN_CODE = "DEMO1"
 ROW_WINDOW = 500
 REPLY_WINDOW = 50
+
+# A ref goes into the cloud's URL, and people can edit rows, so only these
+# characters are sent.
+REF_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 
 
 class LivePage(App):
@@ -51,6 +54,9 @@ class LivePage(App):
     moving = State(False)
     confirming_end = State(False)
     ending = State(False)
+    token = State("")          # VisitX cloud access token: page memory only
+    cloud_note = State("")     # the last cloud problem, shown until it clears
+    resending = State(False)
 
     async def on_mount(self):
         store.page_title = "Live tour"
@@ -154,12 +160,14 @@ class LivePage(App):
         if self.starting or self.session_id != 0 or self.no_tour:
             return
         self.starting = True
+        ref = f"session-{clock.now()}"
+        saved = False
         try:
             sessions = await workpeg.get_rows(self.t_sessions, limit=1)
             top = sessions[0]["position"] if len(sessions) > 0 else 0
             await workpeg.add_row(self.t_sessions, {
                 "data": {
-                    "ref": f"session-{clock.now()}",
+                    "ref": ref,
                     "tour_id": self.tour_ref,
                     "guide_token": "pending",
                     "current_position": 1,
@@ -168,10 +176,13 @@ class LivePage(App):
                 },
                 "position": top + 1000,
             })
-            toast("The tour is live. Visitors can join with DEMO1.",
-                  kind="success")
+            saved = True
         except Exception as e:
             toast(e.message, kind="danger")
+        if saved:
+            if await self.cloud_start(ref):
+                toast("The tour is live. Visitors can join with DEMO1.",
+                      kind="success")
         await self.load()
         self.starting = False
 
@@ -193,12 +204,17 @@ class LivePage(App):
         if target < 1 or target > len(self.titles):
             return
         self.moving = True
+        ref = self.session["ref"]
+        saved = False
         try:
             await workpeg.update_row(self.t_sessions, self.session_id, {
                 "data": self.session_data(target, "live"),
             })
+            saved = True
         except Exception as e:
             toast(e.message, kind="danger")
+        if saved:
+            await self.cloud_cue(ref, target)
         await self.load()                  # show what the server holds
         self.moving = False
 
@@ -218,19 +234,117 @@ class LivePage(App):
         if self.ending or self.session_id == 0:
             return
         self.ending = True
+        ref = self.session["ref"]
+        saved = False
         try:
             await workpeg.update_row(self.t_sessions, self.session_id, {
                 "data": self.session_data(self.position, "ended"),
             })
             self.confirming_end = False
-            toast("The tour has ended.", kind="success")
+            saved = True
         except Exception as e:
             toast(e.message, kind="danger")
+        if saved:
+            if await self.cloud_end(ref):
+                toast("The tour has ended.", kind="success")
         await self.load()
         self.ending = False
 
     def open_setup(self):
         navigate(biz_url("/setup"))
+
+    # ---- the cloud: sent after Workpeg has saved --------------------------
+
+    def safe_ref(self, value):
+        """value when it is 1 to 64 of a-z, 0-9, - and _, else ""."""
+        text = value if value is not None else ""
+        if len(text) == 0 or len(text) > 64:
+            return ""
+        for ch in text:
+            if ch not in REF_SAFE:
+                return ""
+        return text
+
+    def cloud_problem(self, e, what):
+        """One plain sentence for a failed cloud call. *what* names what
+        was saved in Workpeg but not sent."""
+        if e.status == 0:
+            return (f"{what} is saved, but the VisitX cloud is unreachable "
+                    f"at {store.cloud_api}. It may not be running yet, so "
+                    "visitors' phones did not follow.")
+        elif e.status == 401:
+            return (f"{what} is saved, but this page is not signed in to "
+                    "the VisitX cloud yet, so visitors' phones did not "
+                    "follow.")
+        elif e.status == 404:
+            return (f"{what} is saved, but the cloud does not know this tour "
+                    "or session. Publish the tour on its Stops page, then "
+                    "send again.")
+        elif e.problem == "session-ended":
+            return f"{what} is saved, but the cloud has already ended it."
+        else:
+            return (f"{what} is saved, but the VisitX cloud refused it "
+                    f"({e.status}): {e.message}")
+
+    async def cloud_start(self, ref):
+        """POST /studio/sessions. True when the cloud took it."""
+        if self.safe_ref(ref) == "" or self.safe_ref(self.tour_ref) == "":
+            self.cloud_note = "This session's id cannot be sent to the cloud."
+            return False
+        try:
+            await http.post(f"{store.cloud_api}/studio/sessions",
+                            {"ref": ref, "tourRef": self.tour_ref},
+                            auth=self.token)
+            self.cloud_note = ""
+            return True
+        except Exception as e:
+            self.cloud_note = self.cloud_problem(e, "The new session")
+            return False
+
+    async def cloud_cue(self, ref, position):
+        """POST /studio/sessions/:ref/cue. True when the cloud took it."""
+        if self.safe_ref(ref) == "":
+            self.cloud_note = "This session's id cannot be sent to the cloud."
+            return False
+        try:
+            await http.post(f"{store.cloud_api}/studio/sessions/{ref}/cue",
+                            {"position": position}, auth=self.token)
+            self.cloud_note = ""
+            return True
+        except Exception as e:
+            self.cloud_note = self.cloud_problem(e, f"Stop {position}")
+            return False
+
+    async def cloud_end(self, ref):
+        """POST /studio/sessions/:ref/end. True when the cloud took it."""
+        if self.safe_ref(ref) == "":
+            self.cloud_note = "This session's id cannot be sent to the cloud."
+            return False
+        try:
+            await http.post(f"{store.cloud_api}/studio/sessions/{ref}/end",
+                            {}, auth=self.token)
+            self.cloud_note = ""
+            return True
+        except Exception as e:
+            self.cloud_note = self.cloud_problem(e, "The end of the tour")
+            return False
+
+    async def resend(self):
+        """Send the live session's current stop again. When the cloud does
+        not know the session yet (its start never arrived), start it there
+        first, then cue."""
+        if self.resending or self.moving or self.session_id == 0:
+            return
+        self.resending = True
+        ref = self.session["ref"]
+        position = self.position
+        if not await self.cloud_cue(ref, position):
+            if await self.cloud_start(ref):
+                await self.cloud_cue(ref, position)
+        if self.cloud_note == "":
+            toast(f"Sent. Visitors' phones are on stop {position}.",
+                  kind="success")
+        self.resending = False
 
     # ---- view -------------------------------------------------------------
 
@@ -241,6 +355,11 @@ class LivePage(App):
                            "Start the demo tour, move it on, and read "
                            "visitors' replies.",
                            Spacer()),
+                # While a tour is live the note sits under Next and Back,
+                # with Send again; after an end it still needs saying.
+                Text(self.cloud_note, tone="danger",
+                     visible=self.cloud_note != "" and self.session_id == 0
+                     and not self.loading),
                 self.body(),
                 Modal(self.end_dialog(), open=self.confirming_end,
                       on_close=self.keep_going, title="End the tour?"),
@@ -303,6 +422,12 @@ class LivePage(App):
                             Expanded(self.next_button()),
                             gap=16, align="center",
                         ),
+                        Row(
+                            Expanded(Text(self.cloud_note, tone="danger")),
+                            self.resend_button(),
+                            gap=16, align="center",
+                            visible=self.cloud_note != "",
+                        ),
                         gap=16,
                     ),
                     variant="card", padding=24,
@@ -329,6 +454,14 @@ class LivePage(App):
                 ),
                 gap=24,
             )
+
+    def resend_button(self):
+        if self.resending:
+            return Button("Sending...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Send again", variant="outline-gray",
+                          icon="refresh", on_click=self.resend)
 
     def start_button(self):
         if self.starting:
