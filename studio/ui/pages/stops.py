@@ -46,8 +46,9 @@ class StopsPage(App):
     tour_title = State("")
     t_tours = State("")
     t_stops = State("")
-    t_media = State("")        # optional: only for the sign video previews
-    sign_urls = State({})      # stop ref -> its sign media URL
+    sign_play = State({})      # stop ref -> a published sign URL that plays
+    media_checked = State(False)   # the cloud answered for the published tour
+    media_note = State("")     # why the clips could not be checked
     stops = State([])          # this tour's stop rows, in stop order
     drafts = State(0)
     ready = State(0)
@@ -79,13 +80,13 @@ class StopsPage(App):
         set_interval(self.keep_signed_in, SIGN_IN_EVERY)
         await self.load()
         await self.sign_in()
+        await self.check_media()
 
     async def changed(self, event):
         # Only the tours and stops tables matter here; "resync" and the
         # table list come with table "" and always reload.
         if (event["table"] == "" or event["table"] == self.t_stops
-                or event["table"] == self.t_tours
-                or (self.t_media != "" and event["table"] == self.t_media)):
+                or event["table"] == self.t_tours):
             await self.load()
 
     async def find_tables(self):
@@ -93,8 +94,6 @@ class StopsPage(App):
         self.t_tours = found[0]["uuid"] if len(found) > 0 else ""
         found = await workpeg.get_tables(STOPS)
         self.t_stops = found[0]["uuid"] if len(found) > 0 else ""
-        found = await workpeg.get_tables(MEDIA)
-        self.t_media = found[0]["uuid"] if len(found) > 0 else ""
         self.needs_setup = self.t_tours == "" or self.t_stops == ""
 
     async def load(self):
@@ -122,23 +121,46 @@ class StopsPage(App):
                                    if s["data"]["status"] == "draft"])
                 self.ready = len([s for s in mine
                                   if s["data"]["status"] == "ready"])
-                await self.load_sign_urls()
             self.error = ""
         except Exception as e:
             self.error = e.message
         self.loading = False
 
-    async def load_sign_urls(self):
-        """Each stop's sign video, picked the way Publish picks it (the
-        last matching row read wins), so the preview is what visitors get."""
-        urls = {}
-        if self.t_media != "":
-            media = await workpeg.get_rows(self.t_media, limit=ROW_WINDOW)
-            for m in media:
-                md = m["data"]
-                if md.get("format", "") == "sign" and md.get("url", "") != "":
-                    urls[md.get("stop_id", "")] = md.get("url", "")
-        self.sign_urls = urls
+    async def check_media(self):
+        """Ask the cloud which published sign clips exist in cloud/media
+        (GET /studio/tours/:ref/media), so no stop shows an empty player.
+        A clip the cloud cannot check (not under /media/) is shown."""
+        ref = self.safe_ref(self.tour_ref)
+        if ref == "" or self.token == "":
+            return
+        try:
+            got = await http.get(
+                f"{store.cloud_api}/studio/tours/{ref}/media",
+                auth=self.token)
+            play = {}
+            for stop_ref in got["stops"]:
+                sign = got["stops"][stop_ref].get("sign", None)
+                if sign is not None and sign.get("exists", None) != False:
+                    play[stop_ref] = sign["url"]
+            self.sign_play = play
+            self.media_checked = True
+            self.media_note = ""
+        except Exception as e:
+            self.sign_play = {}
+            self.media_checked = False
+            if e.status == 404:
+                self.media_note = ("This tour is not published yet. Publish "
+                                   "it to check its sign videos.")
+            elif e.status == 0:
+                self.media_note = ("The VisitX cloud is unreachable at "
+                                   f"{store.cloud_api}, so the sign videos "
+                                   "cannot be checked.")
+            elif e.status == 401:
+                self.signed_out()
+                self.media_note = ""
+            else:
+                self.media_note = ("The sign videos could not be checked "
+                                   f"({e.status}): {e.message}")
 
     async def retry(self):
         self.loading = True
@@ -460,6 +482,7 @@ class StopsPage(App):
                     toast(f"Published {len(body['stops'])} stops. Visitors "
                           f"can join with {body['joinCode']}.",
                           kind="success")
+                await self.check_media()
             except Exception as e:
                 self.cloud_note = self.cloud_problem(e)
                 toast(self.cloud_note, kind="danger")
@@ -551,6 +574,8 @@ class StopsPage(App):
                 ),
                 Text(self.cloud_note, tone="danger",
                      visible=self.cloud_note != ""),
+                Text(self.media_note, variant="muted",
+                     visible=self.media_note != ""),
                 self.body(),
                 gap=24,
             ),
@@ -675,22 +700,7 @@ class StopsPage(App):
                     Text("Approved. Waiting for media to be generated.",
                          variant="caption",
                          visible=s["data"]["status"] == "approved"),
-                    Column(
-                        Text("Sign video", variant="label"),
-                        Video(self.sign_urls.get(s["data"]["ref"], ""),
-                              controls=True, width=480, radius=8),
-                        Text("Plays what Publish sends to visitors. If it "
-                             "does not play, the clip is not in "
-                             "cloud/media yet or the cloud is not running.",
-                             variant="caption"),
-                        gap=4,
-                        visible=s["data"]["status"] == "ready"
-                        and self.sign_urls.get(s["data"]["ref"], "") != "",
-                    ),
-                    Text("Ready, but no sign video is recorded for this "
-                         "stop.", variant="caption",
-                         visible=s["data"]["status"] == "ready"
-                         and self.sign_urls.get(s["data"]["ref"], "") == ""),
+                    self.sign_video(s),
                     Row(
                         Text("Saving...", variant="muted",
                              visible=self.busy_id == s["id"]),
@@ -718,6 +728,25 @@ class StopsPage(App):
                 ),
                 variant="card", padding=24,
             )
+
+    def sign_video(self, s):
+        # A player only for a clip the cloud has: never an empty player.
+        if s["data"]["status"] != "ready":
+            return Text("", visible=False)
+        elif self.sign_play.get(s["data"]["ref"], "") != "":
+            return Column(
+                Text("Sign video", variant="label"),
+                Video(self.sign_play.get(s["data"]["ref"], ""),
+                      controls=True, width=480, radius=8),
+                Text("What visitors get from the last Publish.",
+                     variant="caption"),
+                gap=4,
+            )
+        elif self.media_checked:
+            return Text("No sign video yet. Visitors on Sign video will see "
+                        "captions.", variant="caption")
+        else:
+            return Text("", visible=False)
 
     def save_button(self):
         if self.busy_id != 0:

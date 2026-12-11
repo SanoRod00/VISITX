@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 import uuid
+from urllib.parse import unquote, urlsplit
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -209,6 +210,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 hub.publish((business, ref), Event("end", ended, ended["seq"]))
         database.delete_tour(business, ref)
         return Response(status_code=204)
+
+    def media_file_state(url: str) -> bool | None:
+        """True or False: whether a /media/... URL's file is in cloud/media.
+        None: the URL is not under /media/, so this cloud cannot tell."""
+        path = unquote(urlsplit(url).path)
+        if not path.startswith("/media/"):
+            return None
+        root = settings.media_path.resolve()
+        target = (root / path[len("/media/"):]).resolve()
+        if target != root and root not in target.parents:
+            return False                     # ../ out of cloud/media
+        return target.is_file()
+
+    @application.get("/api/v1/studio/tours/{ref}/media")
+    async def published_media(ref: str, member: dict = Depends(require_studio_member)) -> dict:
+        """Which media URLs of the published tour exist in cloud/media, so
+        the Studio never shows an empty player."""
+        ref_ok(ref, "ref")
+        stops = database.tour_stops(member["business"], ref)
+        if stops is None:
+            raise Problem(404, "tour-not-found", "This tour is not published.")
+        return {"stops": {
+            stop["ref"]: {
+                fmt: {"url": item["url"], "exists": media_file_state(item["url"])}
+                for fmt, item in stop.get("media", {}).items()
+            }
+            for stop in stops
+        }}
 
     # ---- studio: sessions -----------------------------------------------
 

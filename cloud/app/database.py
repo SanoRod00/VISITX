@@ -246,6 +246,20 @@ class Database:
 
     # ---- studio: sessions --------------------------------------------------
 
+    def tour_stops(self, business_id: str, ref: str) -> list[dict] | None:
+        """The published stops of one tour, in order, or None when the tour
+        is not published."""
+        with self.connection() as connection:
+            if connection.execute(
+                "SELECT 1 FROM tours WHERE business_id = ? AND ref = ?", (business_id, ref)
+            ).fetchone() is None:
+                return None
+            rows = connection.execute(
+                "SELECT body FROM stops WHERE business_id = ? AND tour_ref = ? ORDER BY position",
+                (business_id, ref),
+            ).fetchall()
+        return [json.loads(row["body"]) for row in rows]
+
     def tour_row(self, business_id: str, ref: str) -> sqlite3.Row | None:
         with self.connection() as connection:
             return connection.execute(
