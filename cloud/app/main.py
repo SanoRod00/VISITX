@@ -7,7 +7,9 @@ import re
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+import uuid
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -28,6 +30,8 @@ JOIN_CODE = r"^[A-Za-z0-9]{4,12}$"
 UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 FORMATS = {"sign", "audio", "picture", "captions", "text"}
 PING_SECONDS = 15.0
+# The ids in docs/demo/reply-cards.json.
+REPLY_CARDS = {"yes", "no", "repeat", "write", "need-break", "toilet", "question", "help"}
 
 
 class DevelopmentSignIn(BaseModel):
@@ -102,6 +106,17 @@ class Caption(BaseModel):
     final: bool = False
 
 
+class Reply(BaseModel):
+    visitorId: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    cardId: str | None = Field(default=None, max_length=40)
+    text: str | None = Field(default=None, max_length=2000)
+    website: str = ""  # the honeypot: people leave it empty
+
+
+class Ack(BaseModel):
+    ids: list[str] = Field(max_length=500)
+
+
 class Alert(BaseModel):
     type: Literal["evacuate", "pause", "info"]
     message: str = Field(default="", max_length=500)
@@ -113,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     database = Database(settings.database_path)
     hub = Hub()
     sign_in_limit = RateLimit(120)
+    reply_limit = RateLimit(30)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -276,7 +292,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"position": row["position"], "status": row["status"], "seq": row["seq"],
                 "joined": {"count": joined, "formats": {}}}
 
+    # ---- studio: replies --------------------------------------------------
+
+    @application.get("/api/v1/studio/replies")
+    async def collect_replies(limit: int = Query(default=100, ge=1, le=100),
+                              member: dict = Depends(require_studio_member)) -> dict:
+        return {"replies": database.lease_replies(member["business"], limit)}
+
+    @application.post("/api/v1/studio/replies/ack")
+    async def ack_replies(body: Ack, member: dict = Depends(require_studio_member)) -> dict:
+        return {"deleted": database.ack_replies(member["business"], body.ids)}
+
     # ---- public ---------------------------------------------------------
+
+    @application.post("/api/v1/tours/{join_code}/live/replies", status_code=202)
+    async def send_reply(join_code: str, body: Reply, request: Request,
+                         idempotency_key: str | None = Header(default=None, max_length=100)
+                         ) -> dict:
+        address = request.client.host if request.client else ""
+        if not reply_limit.allow(f"{address} {join_code.upper()}"):
+            raise Problem(429, "rate-limited", "Too many replies. Wait a minute.")
+        if body.website != "":
+            return {"id": uuid.uuid4().hex}  # a bot: accepted and dropped
+        if (body.cardId is None) == (body.text is None):
+            raise Problem(422, "invalid", "send either cardId or text")
+        if body.cardId is not None and body.cardId not in REPLY_CARDS:
+            raise Problem(422, "card-unknown", "cardId: not a reply card")
+        text = body.text.strip() if body.text is not None else None
+        if text is not None and (text == "" or len(text) > 280):
+            raise Problem(422, "text-invalid", "text: 1 to 280 characters")
+        live = database.live_by_code(join_code)
+        if live is None:
+            raise Problem(404, "not-live", "No session of this tour is live.")
+        reply_id = database.add_reply(live["business_id"], live["ref"], body.visitorId,
+                                      body.cardId, text, idempotency_key or uuid.uuid4().hex)
+        return {"id": reply_id}
 
     @application.get("/api/v1/tours/{join_code}")
     async def tour(join_code: str) -> JSONResponse:

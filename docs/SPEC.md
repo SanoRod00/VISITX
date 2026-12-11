@@ -210,7 +210,7 @@ Auth kinds:
 | `GET /tours/:code/pack?format=` | public | none | `200 {"files": [{"url", "bytes"}], "totalBytes"}` for that format |
 | `GET /tours/:code/live/stream` | public | none | SSE, below; `404` when no session is live |
 | `GET /tours/:code/live/state` | public | none | `200 {"position", "status", "seq", "at"}`; the polling fallback; `404` when none is live |
-| `POST /tours/:code/live/replies` | public | `{"visitorId", "cardId"}` or `{"visitorId", "text"}`, plus `"website": ""` (honeypot), header `Idempotency-Key` | `202 {"id"}`; `422` unknown card or text over 280 chars; `429` rate limit |
+| `POST /tours/:code/live/replies` | public | `{"visitorId", "cardId"}` or `{"visitorId", "text"}`, plus `"website": ""` (honeypot), header `Idempotency-Key` | `202 {"id"}`, the same id again for a repeated `Idempotency-Key`; `404 not-live`; `422` unknown card or text over 280 chars; `429` rate limit |
 | `POST /stats/events` | public | `{"type", "format", "tourRef", "stopRef"}` | `204` |
 
 - Visitors only ever know the join code. Session refs never appear in public URLs.

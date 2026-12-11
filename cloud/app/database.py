@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -349,6 +350,60 @@ class Database:
         if row is None:
             return None
         return dict(row)
+
+    # ---- replies: wait here until the Studio collects them ------------------
+
+    def add_reply(self, business_id: str, session_ref: str, visitor_id: str,
+                  card_id: str | None, text: str | None, key: str) -> str:
+        """Store one reply; the same visitor and Idempotency-Key in the same
+        session gives back the first one's id."""
+        reply_id = uuid.uuid4().hex
+        with self.connection() as connection:
+            connection.execute(
+                "INSERT INTO replies (id, business_id, session_ref, visitor_id, card_id, text, "
+                "idempotency_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(session_ref, visitor_id, idempotency_key) DO NOTHING",
+                (reply_id, business_id, session_ref, visitor_id, card_id, text, key, now_iso()),
+            )
+            return connection.execute(
+                "SELECT id FROM replies WHERE session_ref = ? AND visitor_id = ? "
+                "AND idempotency_key = ?",
+                (session_ref, visitor_id, key),
+            ).fetchone()["id"]
+
+    def lease_replies(self, business_id: str, limit: int, seconds: int = 120) -> list[dict]:
+        """Up to `limit` replies nobody holds, oldest first, each leased to
+        this caller for `seconds`. Replies older than 30 days are purged."""
+        now = datetime.now(timezone.utc)
+        stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        until = (now + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        month_ago = (now - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self.connection() as connection:
+            connection.execute("DELETE FROM replies WHERE created_at < ?", (month_ago,))
+            rows = connection.execute(
+                "SELECT id, session_ref, visitor_id, card_id, text, created_at FROM replies "
+                "WHERE business_id = ? AND (leased_until IS NULL OR leased_until <= ?) "
+                "ORDER BY created_at, id LIMIT ?",
+                (business_id, stamp, limit),
+            ).fetchall()
+            connection.executemany(
+                "UPDATE replies SET leased_until = ? WHERE id = ?",
+                [(until, row["id"]) for row in rows],
+            )
+        return [
+            {"id": row["id"], "sessionRef": row["session_ref"], "visitorId": row["visitor_id"],
+             "cardId": row["card_id"], "text": row["text"], "createdAt": row["created_at"]}
+            for row in rows
+        ]
+
+    def ack_replies(self, business_id: str, ids: list[str]) -> int:
+        with self.connection() as connection:
+            return sum(
+                connection.execute(
+                    "DELETE FROM replies WHERE business_id = ? AND id = ?", (business_id, rid)
+                ).rowcount
+                for rid in ids
+            )
 
 
 def now_iso() -> str:
