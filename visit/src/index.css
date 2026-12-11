@@ -1,14 +1,14 @@
-/* Tokens from docs/design/README.md */
+/* Tokens from docs/design/README.md (version 2) */
 :root {
-  --bg: #fbf7ef;
+  --bg: #f4f7f3;
   --surface: #ffffff;
-  --panel: #f1ece1;
+  --panel: #f1f4ef;
   --ink: #16211c;
   --ink-2: #3e4943;
-  --ink-muted: #4f5a54;
-  --line: #e2dccf;
-  --line-strong: #d5cdbd;
-  /* Darker than the design's #C9C1B0 so empty radios and switches reach 3:1 */
+  --ink-muted: #3e4943;
+  --line: #e3e8e2;
+  --line-strong: #cfd8cf;
+  /* Empty radios and switch tracks: 3:1 against white */
   --control-line: #8a8174;
   --accent: #0f3d2e;
   --accent-ink: #fbf7ef;
@@ -32,7 +32,7 @@
 
 /* Calm mode: muted colours. Motion is removed further down. */
 :root[data-calm='true'] {
-  --bg: #f5f1e8;
+  --bg: #eef2ed;
   --accent: #2c4f42;
   --accent-soft: #e6ede8;
 }
@@ -122,14 +122,6 @@ video {
   gap: 0.5rem;
 }
 
-.eyebrow {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #1f6b43;
-}
-
 .subtitle {
   font-size: 0.9375rem;
 }
@@ -204,19 +196,6 @@ video {
   border-color: var(--line);
 }
 
-.button-amber {
-  background: var(--amber);
-  color: #0f3d2e;
-}
-
-.button-large {
-  min-height: 3.75rem;
-  gap: 0.625rem;
-  font-size: 1.125rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
 .button-light {
   background: #ffffff;
   color: var(--danger);
@@ -287,57 +266,7 @@ video {
   margin-top: 0.15em;
 }
 
-/* Join (V1): Main.dc.html */
-
-.join {
-  --focus: var(--amber);
-  position: relative;
-  min-height: 100dvh;
-  overflow: hidden;
-  background: #0f3d2e;
-  color: #fbf7ef;
-}
-
-.join-hills {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 360px;
-}
-
-.join-inner {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  max-width: 30rem;
-  min-height: 100dvh;
-  margin: 0 auto;
-}
-
-.join-sun {
-  position: absolute;
-  right: 56px;
-  bottom: 256px;
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  background: var(--amber);
-  opacity: 0.9;
-}
-
-/* With big text the chips can reach the sun, and light text on amber is unreadable. */
-:root[data-large-text='true'] .join-sun {
-  display: none;
-}
-
-.join-top {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 1.75rem;
-  padding: 3.5rem 1.75rem 0;
-}
+/* Paper-cut pages (Join, Format, later Ready and End). Laptop layout from 64rem (1024 px). */
 
 .brand {
   display: flex;
@@ -348,36 +277,111 @@ video {
 .brand-mark {
   display: grid;
   place-items: center;
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--amber);
   color: #0f3d2e;
 }
 
 .brand-name {
   font-family: var(--font-heading);
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.paper-page {
+  position: relative;
+  min-height: 100dvh;
+  background: #ffffff;
+}
+
+/* Fills its parent; the parent decides the crop and size. */
+.paper-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.paper-art-wide {
+  display: none;
+}
+
+/* Pill-shaped primary button used across the paper pages. */
+.button-pill {
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 1.5rem;
+  gap: 0.625rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pill, #0f3d2e);
+  color: #fbf7ef;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.button-pill svg {
+  flex-shrink: 0;
+}
+
+/* Join (V1): Main.dc.html, JoinWide.dc.html */
+
+.join-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-height: 100dvh;
+  padding: 52px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.join-panel > .brand {
+  margin-left: 4px;
+}
+
+/* Glass card: white at 86% keeps text above 4.5:1 whatever the forest shows through. */
+.join-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: auto;
+  padding: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 50px rgba(11, 42, 32, 0.25);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .join-card {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .join-intro {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 14px;
 }
 
 .join-intro h1 {
-  font-size: 2.75rem;
+  font-size: 2.25rem;
   line-height: 1.05;
   letter-spacing: -0.02em;
 }
 
 .join-intro p {
-  font-size: 1.0625rem;
+  font-size: 0.9375rem;
   line-height: 1.5;
-  color: #d9e6df;
+  color: var(--ink-2);
 }
 
 .join-chips {
@@ -395,7 +399,7 @@ video {
   gap: 0.375rem;
   padding: 0.375rem 0.75rem;
   border-radius: 999px;
-  background: rgba(251, 247, 239, 0.12);
+  background: #f1f4ef;
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -408,83 +412,131 @@ video {
 }
 
 .join-form {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-top: auto;
-  padding: 2rem 1.75rem calc(2.5rem + env(safe-area-inset-bottom));
+  gap: 14px;
+}
+
+.join-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .join-label {
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
+  color: var(--ink-2);
 }
 
 .join-input {
   width: 100%;
-  min-height: 4rem;
-  padding: 0.5rem 1.25rem;
-  border: 0;
-  border-radius: var(--radius);
-  background: #fbf7ef;
+  min-height: 3.5rem;
+  padding: 0.5rem 1.375rem;
+  /* Darker than the design's #CFD8CF so the field edge reaches 3:1 */
+  border: 2px solid #7f8f83;
+  border-radius: 999px;
+  background: #ffffff;
   color: #0f3d2e;
   font-family: inherit;
-  font-size: 1.75rem;
+  font-size: 1.375rem;
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 
 .join-input::placeholder {
-  font-size: 1.125rem;
+  font-size: 1rem;
   font-weight: 500;
   letter-spacing: normal;
   text-transform: none;
-  color: var(--ink-muted);
+  color: var(--ink-2);
 }
 
 .join-input[aria-invalid='true'] {
-  box-shadow: inset 0 0 0 3px var(--danger);
-}
-
-.join-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-radius: 12px;
-  background: #fbf7ef;
-  color: var(--danger);
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-.join-error svg {
-  flex-shrink: 0;
-  margin-top: 0.1em;
+  border-color: var(--danger);
 }
 
 .join-hint {
-  margin-top: 0.25rem;
   text-align: center;
-  font-size: 0.875rem;
-  color: #d9e6df;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
 }
 
-/* Format choice (V2): Format.dc.html */
+/* Format choice (V2): Format.dc.html, FormatWide.dc.html */
+
+.format-band {
+  position: relative;
+  flex-shrink: 0;
+  height: 150px;
+}
+
+.format-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.format-page > .format-window {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.format-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-top: -28px;
+  padding: 22px 18px calc(22px + env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: #ffffff;
+}
 
 .format-form {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 14px;
+  flex: 1;
+}
+
+/* On a phone the logo sits on the forest band above the sheet. */
+.format-head .brand {
+  position: absolute;
+  left: 20px;
+  top: calc(48px - 150px + 28px);
+}
+
+.format-head {
+  margin-bottom: -8px;
+}
+
+.format-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1f6b43;
+}
+
+.format-title h1 {
+  font-size: 1.625rem;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+
+/* The phone design leaves this line out; the laptop design shows it. */
+.format-title p {
+  display: none;
+  font-size: 1rem;
+  color: var(--ink-2);
 }
 
 .format-options {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -494,11 +546,11 @@ video {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.875rem;
-  padding: 0.75rem 0.875rem;
-  border: 2px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface);
+  gap: 14px;
+  padding: 12px 52px 12px 12px;
+  border: 2px solid #e3e8e2;
+  border-radius: 22px;
+  background: #ffffff;
   cursor: pointer;
 }
 
@@ -513,18 +565,13 @@ video {
   outline-offset: 3px;
 }
 
-.format-option.is-selected {
-  border-color: var(--fmt);
-  box-shadow: 0 0 0 4px var(--fmt-tint);
-}
-
 .format-icon {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
   background: var(--fmt-tint);
   color: var(--fmt);
 }
@@ -533,41 +580,72 @@ video {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  flex: 1;
   min-width: 0;
 }
 
 .format-label {
+  font-size: 1.0625rem;
   font-weight: 700;
-  font-size: 1.125rem;
   line-height: 1.3;
+  color: var(--ink);
 }
 
 .format-description {
-  font-size: 0.875rem;
-  line-height: 1.4;
-  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ink-2);
 }
 
 .format-check {
+  position: absolute;
+  right: 16px;
+  top: 50%;
   display: grid;
   place-items: center;
-  flex-shrink: 0;
   width: 24px;
   height: 24px;
-  /* Keeps the text from shifting when the check grows to 28px */
-  margin: 0 2px;
+  margin-top: -12px;
   border: 2px solid var(--control-line);
   border-radius: 50%;
+}
+
+/* Selected: filled with the format colour. The white check means colour is not the only sign. */
+.format-option.is-selected {
+  border-color: var(--fmt);
+  background: var(--fmt);
+}
+
+.is-selected .format-icon {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.is-selected .format-label,
+.is-selected .format-description {
+  color: #ffffff;
 }
 
 .is-selected .format-check {
   width: 28px;
   height: 28px;
-  margin: 0;
+  margin-top: -14px;
   border: 0;
-  background: var(--fmt);
-  color: #ffffff;
+  background: #ffffff;
+  color: var(--fmt);
+}
+
+.format-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.format-submit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: auto;
 }
 
 /* Switch card: the whole row is the tap target */
@@ -578,9 +656,9 @@ video {
   align-items: center;
   gap: 0.75rem;
   min-height: var(--tap);
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius);
-  background: var(--panel);
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: #f1f4ef;
   cursor: pointer;
 }
 
@@ -608,10 +686,12 @@ video {
 
 .switch-card .switch-label {
   font-size: 1rem;
+  color: var(--ink);
 }
 
 .switch-card .switch-hint {
   font-size: 0.8125rem;
+  color: var(--ink-2);
 }
 
 .switch-track {
@@ -641,6 +721,206 @@ video {
 
 .switch-card:has(input:checked) .switch-thumb {
   transform: translateX(20px);
+}
+
+/* Laptop: a white rounded window on a soft green page. */
+@media (min-width: 64rem) {
+  .paper-page {
+    display: grid;
+    place-items: center;
+    padding: clamp(24px, 4vw, 56px) clamp(24px, 5vw, 64px);
+    background:
+      radial-gradient(circle 320px at 100px 120px, rgba(158, 194, 162, 0.55), rgba(158, 194, 162, 0)),
+      radial-gradient(circle 400px at calc(100% - 150px) calc(100% - 130px), rgba(94, 150, 112, 0.45), rgba(94, 150, 112, 0)),
+      radial-gradient(circle 360px at calc(45% + 150px) calc(100% + 30px), rgba(242, 165, 65, 0.25), rgba(242, 165, 65, 0)),
+      #e6eee5;
+  }
+
+  .paper-art-phone {
+    display: none;
+  }
+
+  .paper-art-wide {
+    display: block;
+  }
+
+  .paper-window {
+    display: flex;
+    width: 100%;
+    max-width: 1152px;
+    min-height: min(688px, calc(100dvh - 112px));
+    overflow: hidden;
+    border-radius: 36px;
+    background: #ffffff;
+    box-shadow: 0 30px 80px rgba(11, 42, 32, 0.18);
+  }
+
+  .paper-side {
+    position: relative;
+    flex: 1;
+  }
+
+  /* Join */
+
+  .join-panel {
+    width: 520px;
+    flex-shrink: 0;
+    gap: 22px;
+    min-height: 0;
+    padding: 56px 64px;
+  }
+
+  .join-panel > .brand {
+    margin-left: 0;
+  }
+
+  .join-card {
+    flex: 1;
+    gap: 22px;
+    margin-top: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .join-intro h1 {
+    font-size: 3.25rem;
+    line-height: 1.02;
+  }
+
+  .join-intro p {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+
+  .join-form {
+    margin-top: auto;
+  }
+
+  .join-hint {
+    font-size: 0.875rem;
+  }
+
+  /* Format */
+
+  .format-page > .format-window {
+    flex: none;
+    flex-direction: row;
+  }
+
+  .format-band {
+    width: 220px;
+    height: auto;
+  }
+
+  .format-main {
+    margin-top: 0;
+    padding: 48px 56px;
+    border-radius: 0;
+  }
+
+  .format-form {
+    gap: 22px;
+  }
+
+  .format-head {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 0;
+  }
+
+  .format-head .brand {
+    position: static;
+  }
+
+  .format-eyebrow {
+    margin-left: auto;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: #e4f2ea;
+    color: #14532d;
+    font-size: 0.875rem;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  .format-title {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .format-title h1 {
+    font-size: 2.5rem;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+  }
+
+  .format-title p {
+    display: block;
+  }
+
+  .format-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .format-option {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 168px;
+    padding: 20px;
+    border-radius: 24px;
+  }
+
+  .format-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+  }
+
+  .format-text {
+    gap: 4px;
+    margin-top: auto;
+  }
+
+  .format-label {
+    font-size: 1.1875rem;
+  }
+
+  .format-description {
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .format-check,
+  .is-selected .format-check {
+    top: 16px;
+    margin-top: 0;
+  }
+
+  .format-actions {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    flex: none;
+    margin-top: auto;
+  }
+
+  .format-actions .switch-card {
+    flex: 1;
+  }
+
+  .format-submit {
+    width: 320px;
+    margin-top: 0;
+  }
 }
 
 /* Switches */
