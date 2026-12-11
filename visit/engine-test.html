@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VisitX engine test</title>
+  </head>
+  <body>
+    <!-- A bare page to test the visit engine before the real screens exist. -->
+    <main>
+      <h1>VisitX engine test</h1>
+      <form id="join">
+        <label for="code">Join code</label>
+        <input id="code" name="code" autocomplete="off" autocapitalize="characters" value="DEMO1" />
+        <button type="submit">Join</button>
+      </form>
+      <p id="stop" aria-live="polite">Not joined yet.</p>
+      <p id="status"></p>
+    </main>
+    <script type="module" src="/src/engine/test-page.ts"></script>
+  </body>
+</html>

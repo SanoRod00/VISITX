@@ -264,7 +264,7 @@ including a ping, arrives for 20 s:
 2. Try the stream again every 30 s; when it delivers `hello`, stop polling.
 3. Offline: keep the last position. The trip pack already holds every stop, so the visitor
    can still read, hear and watch the current stop. `onStatus` reports `live`, `polling` or
-   `offline` so the screen can say so.
+   `offline` so the screen can say so, and `waiting` while no session of the tour is live.
 
 ## Cross-origin (CORS)
 
@@ -294,7 +294,8 @@ including a ping, arrives for 20 s:
 downloadPack(joinCode, format, onProgress)
 getStopMedia(stopRef, format)
 joinSession(joinCode, { onHello, onCue, onCaption, onAlert, onEnd, onStatus })
-  onStatus("live" | "polling" | "offline")
+  onStatus("live" | "polling" | "waiting" | "offline")   waiting: no session is live yet
+followTour(joinCode, onChange)   onChange({ tour, position, stop, status, ended, error, caption, alert })
 cueFlash({ calm })
 sendReply(joinCode, { cardId } | { text })
 startMarkerGuide({ onSpeak, onArrive })

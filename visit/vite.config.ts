@@ -3,6 +3,14 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  // Development: the cloud runs on 8787; proxy it so the visit site keeps
+  // one origin, as it has in production (docs/SPEC.md, Hosting).
+  server: {
+    proxy: {
+      "/api": "http://127.0.0.1:8787",
+      "/media": "http://127.0.0.1:8787",
+    },
+  },
   plugins: [
     react(),
     VitePWA({
