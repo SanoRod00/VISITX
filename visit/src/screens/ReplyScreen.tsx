@@ -1,31 +1,55 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import {
+  CircleQuestionMark,
+  Coffee,
+  MapPin,
+  PenLine,
+  RotateCcw,
+  Send,
+  ThumbsDown,
+  ThumbsUp,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { Screen } from '../components/Screen';
+import { FORMATS } from '../components/formats';
 import { logEvent, sendReply } from '../engine';
+import { useSettings } from '../state/settings';
 import { useTour } from '../state/tour';
 
-// Emoji stand in for pictograms until we pick licensed ones (ARASAAC is CC BY-NC-SA).
+// Lucide icons stand in for pictograms until we pick licensed ones (ARASAAC is CC BY-NC-SA).
 const CARDS = [
-  { id: 'yes', label: 'Yes', icon: '👍' },
-  { id: 'no', label: 'No', icon: '👎' },
-  { id: 'repeat', label: 'Please repeat', icon: '🔁' },
-  { id: 'write-down', label: 'Please write it down', icon: '✍️' },
-  { id: 'need-break', label: 'I need a break', icon: '🪑' },
-  { id: 'toilet', label: 'Where is the toilet?', icon: '🚻' },
-  { id: 'question', label: 'I have a question', icon: '❓' },
-  { id: 'help', label: 'Help', icon: '🆘' },
+  { id: 'yes', label: 'Yes', icon: ThumbsUp },
+  { id: 'no', label: 'No', icon: ThumbsDown },
+  { id: 'repeat', label: 'Please repeat', icon: RotateCcw },
+  { id: 'write-down', label: 'Please write it down', icon: PenLine },
+  { id: 'need-break', label: 'I need a break', icon: Coffee },
+  { id: 'toilet', label: 'Where is the toilet?', icon: MapPin },
+  { id: 'question', label: 'I have a question', icon: CircleQuestionMark },
+  { id: 'help', label: 'Help', icon: TriangleAlert },
 ];
 
-// V5
+const TITLE = 'Reply to your guide';
+
+// V5: a sheet over the dark tour.
 export function ReplyScreen() {
   const { data, started } = useTour();
+  const { format } = useSettings();
   const navigate = useNavigate();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
 
+  useEffect(() => {
+    // Same as Screen: focus the h1 so screen readers start at the top.
+    headingRef.current?.focus();
+    document.title = `${TITLE} · VisitX`;
+  }, []);
+
   if (!data || !started) return <Navigate to="/" replace />;
   const sessionId = data.sessionId ?? data.tour.id;
+  const fmt = FORMATS.find((f) => f.id === format) ?? FORMATS[0];
 
   const send = async (reply: { cardId: string } | { text: string }) => {
     setSending(true);
@@ -47,45 +71,60 @@ export function ReplyScreen() {
   };
 
   return (
-    <Screen
-      title="Reply to your guide"
-      subtitle="Tap a card, or type a message."
-      footer={
-        <button className="button button-secondary" onClick={() => navigate('/tour')}>
-          Back to the tour
-        </button>
-      }
-    >
-      <div className="stack">
+    <div className="reply-page" data-format={format ?? undefined} style={{ '--fmt': fmt.color } as CSSProperties}>
+      <div className="reply-behind" aria-hidden="true" />
+      <main className="reply-sheet">
+        <span className="reply-handle" aria-hidden="true" />
+        <div className="reply-head">
+          <div className="reply-title">
+            <h1 ref={headingRef} tabIndex={-1}>
+              {TITLE}
+            </h1>
+            <p>Tap a card, or type a message</p>
+          </div>
+          <button className="reply-close" onClick={() => navigate('/tour')} aria-label="Back to the tour">
+            <X aria-hidden="true" size={20} strokeWidth={2.2} />
+          </button>
+        </div>
+
         <ul className="reply-grid" role="list">
-          {CARDS.map((card) => (
-            <li key={card.id}>
-              <button className="reply-card" onClick={() => send({ cardId: card.id })} disabled={sending}>
-                <span className="reply-icon" aria-hidden="true">
-                  {card.icon}
-                </span>
-                <span>{card.label}</span>
-              </button>
-            </li>
-          ))}
+          {CARDS.map((card) => {
+            const Icon = card.icon;
+            return (
+              <li key={card.id}>
+                <button className="reply-card" onClick={() => send({ cardId: card.id })} disabled={sending}>
+                  <Icon
+                    aria-hidden="true"
+                    size={24}
+                    strokeWidth={2}
+                    className={card.id === 'help' ? 'reply-icon-help' : undefined}
+                  />
+                  <span>{card.label}</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
 
-        <form onSubmit={onSubmit} className="stack">
-          <label htmlFor="reply-text" className="field-label">
-            Type a message
+        <form onSubmit={onSubmit} className="reply-form">
+          <label htmlFor="reply-text" className="reply-label">
+            Or type a message
           </label>
-          <textarea
-            id="reply-text"
-            className="input"
-            rows={3}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button className="button button-primary" type="submit" disabled={sending || !text.trim()}>
-            Send message
-          </button>
+          <div className="reply-row">
+            <input
+              id="reply-text"
+              className="reply-input"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="How long is the walk?"
+              autoComplete="off"
+            />
+            <button className="reply-send" type="submit" disabled={sending || !text.trim()} aria-label="Send message">
+              <Send aria-hidden="true" size={20} strokeWidth={2.2} />
+            </button>
+          </div>
         </form>
-      </div>
-    </Screen>
+      </main>
+    </div>
   );
 }
