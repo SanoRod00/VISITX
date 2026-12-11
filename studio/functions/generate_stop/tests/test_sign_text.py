@@ -40,3 +40,13 @@ def test_tour_sign_language_keys_media(monkeypatch):
     sign = next(item for item in got["planned"] if item["format"] == "sign")
     assert sign["cache_hash"] == main.cache_key("sign", "bsl", "sign:mock", "Welcome, signed.")
     assert any("tours-uuid" in path for path in calls)
+
+
+def test_blank_tour_language_is_asl(monkeypatch):
+    """A DEMO1 row with no, blank or upper-case sign_language keys as asl."""
+    from app import main
+
+    monkeypatch.delenv("DEFAULT_SIGN_LANGUAGE", raising=False)
+    for value in (None, "", "  ", "ASL", " asl "):
+        assert main.sign_language_of(value) == "asl"
+    assert main.sign_language_of("BSL") == "bsl"

@@ -352,6 +352,12 @@ class StopsPage(App):
         a = (a * 31 + len(codes)) % MOD_A
         return self.hex8(a) + self.hex8(b) + self.hex8(c) + self.hex8(d)
 
+    def sign_language_of(self, value):
+        # As in pages/setup.py: trimmed, lower case, "asl" when blank.
+        text = value if value is not None else ""
+        text = f"{text}".strip().lower()
+        return text if text != "" else "asl"
+
     def hex8(self, n):
         out = ""
         rest = n
@@ -572,7 +578,8 @@ class StopsPage(App):
         body = {
             "title": tour["data"]["title"],
             "joinCode": tour["data"]["join_code"],
-            "signLanguage": tour["data"].get("sign_language", "asl"),
+            "signLanguage": self.sign_language_of(
+                tour["data"].get("sign_language", "")),
             "venue": {
                 "ref": tour["data"]["venue_id"],
                 "name": venue["data"]["name"] if venue is not None else "",

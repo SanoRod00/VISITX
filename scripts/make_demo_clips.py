@@ -28,7 +28,8 @@ def main() -> int:
     demo = json.loads((ROOT / "docs" / "demo" / "demo-tour.json").read_text(encoding="utf-8"))
     output = ROOT / "cloud" / "media"
     output.mkdir(parents=True, exist_ok=True)
-    language = demo.get("signLanguage", "asl")
+    # As Setup and the Function: trimmed, lower case, "asl" when blank.
+    language = str(demo.get("signLanguage") or "").strip().lower() or "asl"
     stops = demo["stops"]
     if args.only is not None:
         stops = [stop for stop in stops if stop["position"] == args.only]

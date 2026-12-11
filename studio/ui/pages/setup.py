@@ -783,6 +783,11 @@ class SetupPage(App):
             await self.find_demo()
             if not self.demo_loaded:
                 await self.seed_demo()
+            tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+            demo = next((t for t in tours
+                         if t["data"].get("ref", "") == DEMO_TOUR_REF), None)
+            if demo is not None:
+                await self.ensure_demo_language(demo)
         except Exception as e:
             self.seed_error = f"Set-up stopped while {self.step}: {e.message}"
         # Read back what the server now holds; that, not the writes, decides
@@ -828,10 +833,11 @@ class SetupPage(App):
             tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
             tour = next((t for t in tours
                          if t["data"].get("ref", "") == tour_ref), None)
-            language = MOCK_LANGUAGE
-            if tour is not None and tour["data"].get("sign_language",
-                                                     "") != "":
-                language = tour["data"]["sign_language"]
+            language = self.sign_language_of(
+                tour["data"].get("sign_language", "")
+                if tour is not None else "")
+            if tour is not None and tour_ref == DEMO_TOUR_REF:
+                await self.ensure_demo_language(tour)
             self.step = "reading stops"
             stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
             mine = [s for s in stops
@@ -898,6 +904,28 @@ class SetupPage(App):
         self.working = False
         self.readying = False
         self.readying_tour = ""
+
+    def sign_language_of(self, value):
+        """A tour's sign_language as it keys media: trimmed, lower case,
+        and "asl" when it is missing or blank. The Function and
+        make_demo_clips.py do the same, so the clips made with
+        cache_key("sign", "asl", ...) keep their names."""
+        text = value if value is not None else ""
+        text = f"{text}".strip().lower()
+        return text if text != "" else MOCK_LANGUAGE
+
+    async def ensure_demo_language(self, tour):
+        """Give the DEMO1 tour row sign_language "asl" when it has none,
+        copying every other column (update_row replaces data whole)."""
+        raw = tour["data"].get("sign_language", "")
+        if raw is not None and f"{raw}".strip() != "":
+            return
+        self.step = "setting DEMO1's sign language to asl"
+        data = {}
+        for key in tour["data"]:
+            data[key] = tour["data"][key]
+        data["sign_language"] = MOCK_LANGUAGE
+        await workpeg.update_row(self.t_tours, tour["id"], {"data": data})
 
     def media_base(self):
         """Where the cloud serves /media: the cloud's origin. The Function's

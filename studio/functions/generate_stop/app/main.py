@@ -99,7 +99,7 @@ class TablesApi:
             for row in rows:
                 row_data = row.get("data", {})
                 if row_data.get("ref") == tour_ref:
-                    return row_data.get("sign_language", "") or ""
+                    return row_data.get("sign_language") or ""
             if len(rows) < PAGE_SIZE:
                 return ""
             offset += len(rows)
@@ -158,6 +158,14 @@ def is_dry_run(context):
 def cache_key(media_format, language, voice, text):
     source = "\x00".join((media_format, language, voice, text))
     return hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+
+def sign_language_of(value):
+    """A tour's sign_language as it keys media: trimmed, lower case, and
+    DEFAULT_SIGN_LANGUAGE ("asl") when missing or blank, so the DEMO1 clips
+    made with cache_key("sign", "asl", ...) keep their names."""
+    text = str(value or "").strip().lower()
+    return text or (os.getenv("DEFAULT_SIGN_LANGUAGE", "asl").strip().lower() or "asl")
 
 
 def media_base_url():
@@ -314,7 +322,7 @@ def generate_stop(context, payload):
         language = payload.get("sign_language", "")
         if language == "" and context.get("token") != TEST_TOKEN:
             language = TablesApi(context).tour_sign_language(payload.get("tour_id", ""))
-        language = language or os.getenv("DEFAULT_SIGN_LANGUAGE", "asl")
+        language = sign_language_of(language)
         planned = planned_media(payload, language)
         if dry_run:
             logging.warning(
