@@ -20,7 +20,7 @@ row's guide_token column is unused and stays "pending".
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
     Button, Modal, StatusBanner, biz_url, clock, dates, http, navigate,
-    on_table_change, set_interval, set_title, store, toast, workpeg,
+    on_table_change, route, set_interval, set_title, store, toast, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -39,6 +39,9 @@ COLLECT_LIMIT = 100
 # A ref goes into the cloud's URL, and people can edit rows, so only these
 # characters are sent.
 REF_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
+HEX = "0123456789abcdef"
+SIGN_IN_EVERY = 60000      # ms between checks that the token is fresh
+RENEW_BEFORE = 300000      # renew this many ms before it runs out
 
 
 class LivePage(App):
@@ -67,13 +70,21 @@ class LivePage(App):
     resending = State(False)
     collecting = State(False)
     collect_note = State("")   # why replies are not arriving, "" when they are
+    business_id = State("")    # from the URL; checked to be a uuid
+    token_expires = State(0)   # clock.now() ms when the token runs out
+    signing_in = State(False)
+    sign_in_failed = State(False)  # stays until Try again: never re-asks
+    sign_in_note = State("")
 
     async def on_mount(self):
+        self.business_id = route.business_id  # capture BEFORE the first await
         store.page_title = "Live tour"
         set_title("Live tour")
         on_table_change(self.changed)      # register BEFORE the first await
         set_interval(self.collect, COLLECT_EVERY)
+        set_interval(self.keep_signed_in, SIGN_IN_EVERY)
         await self.load()
+        await self.sign_in()
 
     async def changed(self, event):
         # Sessions and replies change during a tour; tours and stops may be
@@ -284,9 +295,9 @@ class LivePage(App):
                     f"at {store.cloud_api}. It may not be running yet, so "
                     "visitors' phones did not follow.")
         elif e.status == 401:
+            self.signed_out()
             return (f"{what} is saved, but this page is not signed in to "
-                    "the VisitX cloud yet, so visitors' phones did not "
-                    "follow.")
+                    "the VisitX cloud, so visitors' phones did not follow.")
         elif e.status == 404:
             return (f"{what} is saved, but the cloud does not know this tour "
                     "or session. Publish the tour on its Stops page, then "
@@ -301,6 +312,10 @@ class LivePage(App):
         """POST /studio/sessions. True when the cloud took it."""
         if self.safe_ref(ref) == "" or self.safe_ref(self.tour_ref) == "":
             self.cloud_note = "This session's id cannot be sent to the cloud."
+            return False
+        if not await self.signed_in():
+            self.cloud_note = ("The new session is saved, but this page is "
+                               "not signed in to the VisitX cloud.")
             return False
         try:
             await http.post(f"{store.cloud_api}/studio/sessions",
@@ -317,6 +332,10 @@ class LivePage(App):
         if self.safe_ref(ref) == "":
             self.cloud_note = "This session's id cannot be sent to the cloud."
             return False
+        if not await self.signed_in():
+            self.cloud_note = (f"Stop {position} is saved, but this page is "
+                               "not signed in to the VisitX cloud.")
+            return False
         try:
             await http.post(f"{store.cloud_api}/studio/sessions/{ref}/cue",
                             {"position": position}, auth=self.token)
@@ -331,6 +350,10 @@ class LivePage(App):
         if self.safe_ref(ref) == "":
             self.cloud_note = "This session's id cannot be sent to the cloud."
             return False
+        if not await self.signed_in():
+            self.cloud_note = ("The end of the tour is saved, but this page "
+                               "is not signed in to the VisitX cloud.")
+            return False
         try:
             await http.post(f"{store.cloud_api}/studio/sessions/{ref}/end",
                             {}, auth=self.token)
@@ -339,6 +362,109 @@ class LivePage(App):
         except Exception as e:
             self.cloud_note = self.cloud_problem(e, "The end of the tour")
             return False
+
+    # ---- signing in to the VisitX cloud ----------------------------------
+    # The same in every page that calls the cloud (docs/SPEC.md, Sign in).
+    # Today this is the debug-only dev sign-in. Real sign-in replaces only
+    # sign_in(): auth/start, sso.approve, auth/finish answer the same shape.
+
+    def is_uuid(self, value):
+        text = value if value is not None else ""
+        if len(text) != 36:
+            return False
+        for i in range(36):
+            if i == 8 or i == 13 or i == 18 or i == 23:
+                if text[i] != "-":
+                    return False
+            elif text[i] not in HEX:
+                return False
+        return True
+
+    def sign_in_problem(self, e):
+        if e.status == 0:
+            return (f"The VisitX cloud is unreachable at {store.cloud_api}. "
+                    "It may not be running yet.")
+        elif e.status == 404:
+            return ("The VisitX cloud has dev sign-in turned off. Set "
+                    "VISITX_DEBUG=1 and VISITX_DEV_SIGN_IN=1 in cloud/.env.")
+        elif e.status == 403:
+            return "Guests cannot sign in to the VisitX cloud."
+        elif e.status == 429:
+            return "Too many sign-ins. Try again in a minute."
+        else:
+            return (f"The VisitX cloud refused the sign-in ({e.status}): "
+                    f"{e.message}")
+
+    async def sign_in(self):
+        """One attempt. On failure the page says why and waits for Try
+        again; it never asks again by itself."""
+        if self.signing_in:
+            return
+        if not self.is_uuid(self.business_id.lower()):
+            self.sign_in_failed = True
+            self.sign_in_note = ("This page's business id is not a uuid, so "
+                                 "it cannot sign in to the VisitX cloud.")
+            return
+        self.signing_in = True
+        try:
+            me = await workpeg.me()
+            if me.get("id", "") == "" or me.get("role", "") == "":
+                self.token = ""
+                self.sign_in_failed = True
+                self.sign_in_note = ("Workpeg did not say who you are in "
+                                     "this business, so the VisitX cloud "
+                                     "cannot be used.")
+            else:
+                got = await http.post(f"{store.cloud_api}/auth/dev-sign-in", {
+                    "businessId": self.business_id.lower(),
+                    "businessName": (store.business if store.business != ""
+                                     else "Workpeg business"),
+                    "subject": f"{me['id']}",   # may be a number
+                    "name": me.get("name", "") if me.get("name", "") != ""
+                    else "Studio member",
+                    "role": me["role"],
+                })
+                self.token = got["token"]
+                self.token_expires = clock.now() + got["expiresIn"] * 1000
+                self.sign_in_failed = False
+                self.sign_in_note = ""
+        except Exception as e:
+            self.token = ""
+            self.sign_in_failed = True
+            self.sign_in_note = self.sign_in_problem(e)
+        self.signing_in = False
+
+    async def signed_in(self):
+        """True when there is a token, signing in first if this page has
+        not tried yet."""
+        if self.token == "" and not self.sign_in_failed:
+            await self.sign_in()
+        return self.token != ""
+
+    async def keep_signed_in(self):
+        # Renew five minutes before the hour ends.
+        if (self.token != "" and not self.signing_in
+                and clock.now() > self.token_expires - RENEW_BEFORE):
+            await self.sign_in()
+
+    def signed_out(self):
+        """After a 401: the token is no good any more."""
+        self.token = ""
+        self.sign_in_failed = True
+        self.sign_in_note = ("The sign-in to the VisitX cloud has expired "
+                             "or was refused.")
+
+    async def try_sign_in(self):
+        self.sign_in_failed = False
+        await self.sign_in()
+
+    def sign_in_retry_button(self):
+        if self.signing_in:
+            return Button("Signing in...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Try again", variant="outline-gray",
+                          icon="refresh", on_click=self.try_sign_in)
 
     # ---- replies: collect from the cloud, write, then acknowledge ----------
 
@@ -350,6 +476,8 @@ class LivePage(App):
         if self.token == "":
             self.collect_note = ("Replies arrive once this page is signed in "
                                  "to the VisitX cloud.")
+            return
+        if self.signing_in:
             return
         self.collecting = True
         written = []
@@ -410,6 +538,7 @@ class LivePage(App):
             return (f"Replies are not arriving: the VisitX cloud is "
                     f"unreachable at {store.cloud_api}.")
         elif e.status == 401:
+            self.signed_out()
             return ("Replies are not arriving: this page is not signed in to "
                     "the VisitX cloud.")
         else:
@@ -441,6 +570,12 @@ class LivePage(App):
                            "Start the demo tour, move it on, and read "
                            "visitors' replies.",
                            Spacer()),
+                Row(
+                    Expanded(Text(self.sign_in_note, tone="danger")),
+                    self.sign_in_retry_button(),
+                    gap=16, align="center",
+                    visible=self.sign_in_note != "",
+                ),
                 # While a tour is live the note sits under Next and Back,
                 # with Send again; after an end it still needs saying.
                 Text(self.cloud_note, tone="danger",
