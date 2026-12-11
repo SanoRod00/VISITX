@@ -19,8 +19,9 @@ row's guide_token column is unused and stays "pending".
 """
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Modal, StatusBanner, biz_url, clock, dates, http, navigate,
-    on_table_change, route, set_interval, set_title, store, toast, workpeg,
+    Button, Image, Modal, StatusBanner, biz_url, clock, copy, dates, http,
+    navigate, on_table_change, route, set_interval, set_title, store, toast,
+    workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -582,11 +583,70 @@ class LivePage(App):
                      visible=self.cloud_note != "" and self.session_id == 0
                      and not self.loading),
                 self.body(),
+                self.share_card(),
                 Modal(self.end_dialog(), open=self.confirming_end,
                       on_close=self.keep_going, title="End the tour?"),
                 gap=24,
             ),
             all=24,
+        )
+
+    # ---- share links ------------------------------------------------------
+    # One link per format, from store.visit_base (localhost now, ngrok
+    # later). They go into WhatsApp messages and onto NFC tags, so a blind
+    # visitor's phone opens straight into audio.
+
+    def join_link(self, fmt):
+        if fmt == "":
+            return f"{store.visit_base}/join/{JOIN_CODE}"
+        return f"{store.visit_base}/join/{JOIN_CODE}?format={fmt}"
+
+    def copy_link(self, fmt, label):
+        copy(self.join_link(fmt))
+        toast(f"{label} link copied", kind="success")
+
+    def share_row(self, label, fmt):
+        return Row(
+            Expanded(Column(
+                Text(label, variant="label"),
+                Text(self.join_link(fmt), variant="code"),
+                gap=4,
+            )),
+            Button("Copy", variant="outline-gray", icon="copy",
+                   aria_label=f"Copy the {label} link",
+                   on_click=lambda: self.copy_link(fmt, label)),
+            gap=16, align="center",
+        )
+
+    def share_card(self):
+        return Container(
+            Column(
+                Text("Share links", variant="heading"),
+                Text("Send these in WhatsApp or write them to NFC tags. Each "
+                     "opens VisitX in one format; for blind visitors use the "
+                     "Audio link.", variant="muted"),
+                self.share_row("Join link (visitor chooses)", ""),
+                self.share_row("Sign video", "sign"),
+                self.share_row("Audio", "audio"),
+                self.share_row("Picture guide", "picture"),
+                self.share_row("Captions", "captions"),
+                self.share_row("Text", "text"),
+                Row(
+                    Image(f"{store.cloud_api}/qr.png?url="
+                          f"{store.visit_base}/join/{JOIN_CODE}",
+                          alt=f"QR code for the join link of {JOIN_CODE}",
+                          width=160, height=160, fit="contain", lazy=False),
+                    Expanded(Text("QR code for the plain join link. Print it "
+                                  "or show it on a screen. It needs the "
+                                  "VisitX cloud running to appear.",
+                                  variant="muted")),
+                    gap=16, align="center",
+                ),
+                gap=16,
+            ),
+            variant="card", padding=24,
+            visible=not self.loading and self.error == ""
+            and not self.needs_setup and not self.no_tour,
         )
 
     def body(self):

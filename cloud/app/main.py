@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import re
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -14,6 +15,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+import segno
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .auth import issue_access_token, require_studio_member
@@ -32,6 +34,10 @@ UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
 FORMATS = {"sign", "audio", "picture", "captions", "text"}
 PING_SECONDS = 15.0
 # The ids in docs/demo/reply-cards.json.
+# The only URLs /qr.png draws: a VisitX join link, optionally with a format.
+JOIN_LINK = re.compile(
+    r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/join/[A-Za-z0-9]{4,12}"
+    r"(\?format=(sign|audio|picture|captions|text))?\Z")
 REPLY_CARDS = {"yes", "no", "repeat", "write", "need-break", "toilet", "question", "help"}
 
 
@@ -134,6 +140,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     hub = Hub()
     sign_in_limit = RateLimit(120)
     reply_limit = RateLimit(30)
+    qr_limit = RateLimit(120)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -360,6 +367,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         reply_id = database.add_reply(live["business_id"], live["ref"], body.visitorId,
                                       body.cardId, text, idempotency_key or uuid.uuid4().hex)
         return {"id": reply_id}
+
+    @application.get("/api/v1/qr.png")
+    async def join_qr(request: Request, url: str = Query(max_length=400)) -> Response:
+        """A QR code (PNG) for a VisitX join link, for the Studio's Share
+        links card. Only join links are drawn, so this is not a general QR
+        service."""
+        if not JOIN_LINK.match(url):
+            return problem(422, "not-a-join-link")
+        if not qr_limit.allow(request.client.host if request.client else ""):
+            return problem(429, "too-many-requests")
+        out = io.BytesIO()
+        segno.make(url, error="m").save(out, kind="png", scale=8, border=4)
+        return Response(out.getvalue(), media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
     @application.get("/api/v1/tours/{join_code}")
     async def tour(join_code: str) -> JSONResponse:

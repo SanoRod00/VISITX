@@ -217,6 +217,7 @@ Auth kinds:
 
 | Method and path | Auth | Body | Answer |
 |---|---|---|---|
+| `GET /qr.png?url=` | public | none | `200 image/png`: a QR code of `url`, which must be a join link (`http(s)://<host>/join/<CODE>` with an optional `?format=`); `422 not-a-join-link` otherwise; `429` past 120 a minute per address |
 | `GET /tours/:code` | public | none | `200 {"tour": {"ref", "title", "venue", "joinCode", "signLanguage"}, "stops": [published stop], "live": {"position", "status"} \| null}`; `404` |
 | `GET /tours/:code/pack?format=` | public | none | `200 {"files": [{"url", "bytes"}], "totalBytes"}` for that format |
 | `GET /tours/:code/live/stream` | public | none | SSE, below; `404` when no session is live |
@@ -287,6 +288,16 @@ including a ping, arrives for 20 s:
 - `Access-Control-Allow-Credentials: true`, because the SDK's `http.*` sends credentials
   whenever `auth=` is given. This is safe only because **the cloud sets no cookie and reads
   none**. A test must fail if any route sets a cookie.
+
+## Share links
+
+The Live page lists one link per format, built from the Studio's one `store.visit_base`
+(`https://localhost:8787` now, `https://<NGROK_DOMAIN>` later):
+`<visit_base>/join/<CODE>` and `<visit_base>/join/<CODE>?format=sign|audio|picture|captions|text`.
+Each has a Copy button. They go into WhatsApp messages and onto NFC tags, so a blind visitor's
+phone opens straight into audio. The visit site's `/join/:code` route reads `format` and skips
+the format picker when it is one of the five. The plain join link also has a QR code, drawn by
+`GET /qr.png?url=<join link>`.
 
 ## Hosting
 

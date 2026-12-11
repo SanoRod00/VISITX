@@ -73,8 +73,13 @@ class Main(Router):
     # in the Store. Dev: the local FastAPI over https (a mkcert certificate,
     # cloud/dev.ps1 cert), because the dev page is https; switch to
     # https://<NGROK_DOMAIN>/api/v1 once the tunnel is reserved.
+    # visit_base is where visitors open VisitX: the ONE base of every share
+    # link (/join/<code>?format=...). The cloud serves the visit site, so it
+    # is the cloud's origin; switch it to https://<NGROK_DOMAIN> with
+    # cloud_api.
     store = Store(business="", page_title="",
-                  cloud_api="https://localhost:8787/api/v1")
+                  cloud_api="https://localhost:8787/api/v1",
+                  visit_base="https://localhost:8787")
     routes = [
         Route("/", Landing),
         Shell(AppShell, "/b/[business_id]", [
