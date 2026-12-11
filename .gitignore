@@ -9,3 +9,6 @@ cloud/media/*
 __pycache__/
 .venv/
 .DS_Store
+cloud/data/
+*.sqlite3
+.pytest_cache/
