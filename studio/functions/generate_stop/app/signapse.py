@@ -11,8 +11,8 @@ import logging
 import os
 import socket
 import time
+import uuid
 from dataclasses import dataclass
-from email.generator import _make_boundary
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -22,6 +22,9 @@ GENERATE_URL = "https://ai.api.production.signapsesolutions.com/v2/generate"
 MAX_TEXT_LENGTH = 400
 REQUEST_TIMEOUT_SECONDS = 20
 POLL_TIMEOUT_SECONDS = 60
+USER_AGENT = "VisitX/1.0"
+ERROR_FIELDS = ("error", "error_description", "detail", "message")
+MAX_ERROR_LENGTH = 300
 
 _token_value = ""
 _token_expires_at = 0.0
@@ -46,7 +49,9 @@ class Result:
 
 
 def _multipart(values: dict[str, str]) -> tuple[bytes, str]:
-    boundary = _make_boundary()
+    # Letters and digits only: email.generator's boundaries are runs of "="
+    # sent unquoted, which Signapse's token endpoint refuses with 400.
+    boundary = "visitx" + uuid.uuid4().hex
     parts = []
     for name, value in values.items():
         parts.extend(
@@ -62,6 +67,7 @@ def _multipart(values: dict[str, str]) -> tuple[bytes, str]:
 
 
 def _request(method: str, url: str, body: bytes | None, headers: dict[str, str]) -> Response:
+    headers = {"User-Agent": USER_AGENT, **headers}
     request = Request(url, data=body, headers=headers, method=method)
     try:
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
@@ -91,6 +97,33 @@ def _json(response: Response) -> dict:
     if not isinstance(value, dict):
         raise SignapseError("Signapse returned JSON that was not an object.")
     return value
+
+
+def _error_message(response: Response, secrets: tuple[str, ...] = ()) -> str:
+    """Signapse's own words from a refused request: only its error,
+    error_description, detail or message fields, never request values."""
+    try:
+        value = json.loads(response.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return ""
+    if not isinstance(value, dict):
+        return ""
+    words = []
+    for field in ERROR_FIELDS:
+        item = value.get(field)
+        if isinstance(item, str) and item.strip():
+            words.append(f"{field}: {item.strip()}")
+    text = "; ".join(words)
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "[redacted]")
+    return text[:MAX_ERROR_LENGTH]
+
+
+def _failure(what: str, response: Response, secrets: tuple[str, ...] = ()) -> SignapseError:
+    message = _error_message(response, secrets)
+    suffix = f": {message}" if message else "."
+    return SignapseError(f"Signapse {what} failed with status {response.status}{suffix}")
 
 
 def _safe_headers(headers: dict[str, str]) -> dict[str, str]:
@@ -132,10 +165,11 @@ def _access_token() -> str:
         }
     )
     response = _request_once_with_network_retry("POST", TOKEN_URL, body, {"Content-Type": content_type})
+    if response.status < 200 or response.status >= 300:
+        _log_response_once("token", response, None)
+        raise _failure("token request", response, (client_id, client_secret))
     token_response = _json(response)
     _log_response_once("token", response, token_response)
-    if response.status < 200 or response.status >= 300:
-        raise SignapseError(f"Signapse token request failed with status {response.status}.")
     token = token_response.get("access_token", "")
     if not isinstance(token, str) or token == "":
         raise SignapseError("Signapse token response did not include access_token.")
@@ -193,7 +227,7 @@ def _resolve_response(label: str, response: Response) -> Result | None:
             _log_response_once(label, response, _json(response))
         except SignapseError:
             _log_response_once(label, response, None)
-        raise SignapseError(f"Signapse {label} request failed with status {response.status}.")
+        raise _failure(f"{label} request", response, (_token_value,))
     if "json" not in content_type:
         _log_response_once(label, response, None)
         return Result(file_bytes=response.body)
@@ -252,7 +286,7 @@ def download(url: str) -> bytes:
     """Download the temporary Signapse URL for the local demo-clip script."""
     response = _request_once_with_network_retry("GET", url, None, {})
     if response.status < 200 or response.status >= 300:
-        raise SignapseError(f"Signapse download failed with status {response.status}.")
+        raise _failure("download", response)
     return response.body
 
 

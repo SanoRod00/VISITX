@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import unittest
 from unittest.mock import patch
 
@@ -61,3 +62,66 @@ class SignapseTests(unittest.TestCase):
     def test_cost_guard_rejects_long_text_before_network_call(self):
         with self.assertRaises(signapse.SignapseError):
             signapse.generate("x" * 401)
+
+    def test_multipart_boundary_is_letters_and_digits(self):
+        body, content_type = signapse._multipart({"grant_type": "client_credentials"})
+        match = re.fullmatch(r"multipart/form-data; boundary=([A-Za-z0-9]+)", content_type)
+        self.assertIsNotNone(match, content_type)
+        boundary = match.group(1)
+        line_end = bytes([13, 10])
+        self.assertTrue(body.startswith(b"--" + boundary.encode("ascii") + line_end))
+        self.assertTrue(body.endswith(b"--" + boundary.encode("ascii") + b"--" + line_end))
+        _, other = signapse._multipart({"grant_type": "client_credentials"})
+        self.assertNotEqual(content_type, other)
+
+    def test_requests_send_a_user_agent(self):
+        seen = {}
+
+        class FakeResponse:
+            status = 200
+            headers = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"{}"
+
+        def fake_urlopen(request, timeout):
+            seen.update({name.lower(): value for name, value in request.header_items()})
+            return FakeResponse()
+
+        with patch.object(signapse, "urlopen", fake_urlopen):
+            signapse._request("GET", "https://recorded.example/", None, {})
+        self.assertEqual(seen["user-agent"], "VisitX/1.0")
+
+    def test_token_refusal_carries_only_signapse_error_fields(self):
+        refused = signapse.Response(
+            400,
+            {"Content-Type": "application/json"},
+            json.dumps({
+                "error": "invalid_request",
+                "error_description": "bad client recorded-client-secret",
+                "client_id": "recorded-client-id",
+                "trace": "internal",
+            }).encode("utf-8"),
+        )
+        with patch.dict(os.environ, self.environment, clear=False), patch.object(signapse, "_request", return_value=refused):
+            with self.assertRaises(signapse.SignapseError) as caught:
+                signapse.generate("A short museum stop.")
+        message = str(caught.exception)
+        self.assertIn("status 400", message)
+        self.assertIn("error: invalid_request", message)
+        self.assertNotIn("recorded-client-secret", message)
+        self.assertNotIn("recorded-client-id", message)
+        self.assertNotIn("internal", message)
+
+    def test_refusal_without_json_still_names_the_status(self):
+        refused = signapse.Response(502, {"Content-Type": "text/html"}, b"<html>bad gateway</html>")
+        with patch.dict(os.environ, self.environment, clear=False), patch.object(signapse, "_request", return_value=refused):
+            with self.assertRaises(signapse.SignapseError) as caught:
+                signapse.generate("A short museum stop.")
+        self.assertEqual(str(caught.exception), "Signapse token request failed with status 502.")
