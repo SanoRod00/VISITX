@@ -152,9 +152,17 @@ class StopsPage(App):
         except Exception as e:
             self.sign_play = {}
             self.media_checked = False
-            if e.status == 404:
+            # "Not published" only when the cloud says exactly that: any
+            # other 404 (a route this cloud process does not have) says so.
+            if e.status == 404 and e.problem == "tour-not-found":
                 self.media_note = ("This tour is not published yet. Publish "
                                    "it to check its sign videos.")
+            elif e.status == 404:
+                self.media_note = ("The sign videos could not be checked: "
+                                   f"the VisitX cloud answered {e.message} "
+                                   "for its media check. It may be running "
+                                   "older code than this page: restart "
+                                   "cloud/dev.ps1.")
             elif e.status == 0:
                 self.media_note = ("The VisitX cloud is unreachable at "
                                    f"{store.cloud_api}, so the sign videos "
@@ -475,6 +483,7 @@ class StopsPage(App):
     async def try_sign_in(self):
         self.sign_in_failed = False
         await self.sign_in()
+        await self.check_media()           # the check needs the token
 
     def sign_in_retry_button(self):
         if self.signing_in:
@@ -519,10 +528,10 @@ class StopsPage(App):
                     toast(f"Published {len(body['stops'])} stops. Visitors "
                           f"can join with {body['joinCode']}.",
                           kind="success")
-                await self.check_media()
             except Exception as e:
                 self.cloud_note = self.cloud_problem(e)
                 toast(self.cloud_note, kind="danger")
+            await self.check_media()       # after every Publish
         self.publishing = False
 
     async def publish_body(self, ref):
