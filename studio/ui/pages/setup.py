@@ -8,15 +8,22 @@ person (AGENTS.md section 4: never create a table on page load):
 3. loads the demo tour from docs/demo/demo-tour.json (Kigali Heritage
    Museum, "Museum highlights", join code DEMO1, 4 stops, all draft).
 
+A second button, "Make demo stops ready (no generation)", is for testing
+while the Function waits for review: it writes the media rows the
+Function's mock provider would write for each DEMO1 stop (same fields, same
+sha256 cache key, skipping rows that exist) and sets those stops to ready.
+
 Running it twice is safe: it skips tables that exist and does not add the
 venue, the tour or its stops a second time.
 
 The stop texts below are copied from docs/demo/demo-tour.json, because a
 peg cannot read files outside its own folder. Keep the two in step.
 """
+import json
+
 from workpeg.ui import (
     App, State, Padding, Column, Row, Container, Expanded, Text, Button, Tag,
-    on_table_change, set_title, store, toast, workpeg,
+    codec, dates, on_table_change, set_title, store, toast, workpeg,
 )
 
 from components import ErrorState, LoadingState, PageHeader
@@ -45,6 +52,19 @@ DEMO_JOIN_CODE = "DEMO1"
 # How many rows one read takes. Far above the demo's needs.
 ROW_WINDOW = 500
 
+# generate_stop's mock provider (studio/functions/generate_stop/app/main.py):
+# cache_hash = sha256(format NUL language NUL voice NUL text), and the URL
+# {MEDIA_BASE_URL}/mock/{format}/{hash}.{ext}. A stop has no sign_language,
+# so the Function uses its DEFAULT_SIGN_LANGUAGE, "asl".
+MOCK_LANGUAGE = "asl"
+MOCK_SIGN_VOICE = "sign:mock"
+MOCK_AUDIO_VOICE = "mock-en-US"
+MOCK_PICTURE_VOICE = "steps-v1"
+NUL = "\x00"
+HEX = "0123456789abcdef"
+WORD = 4294967296          # 2 ** 32
+DEMO_STOP_COUNT = 4
+
 
 class SetupPage(App):
     # Per page: a table uuid belongs to ONE business (AGENTS.md section 8).
@@ -63,6 +83,9 @@ class SetupPage(App):
     demo_stops = State(0)      # stops of the demo tour (4 when right)
     demo_drafts = State(0)     # of those, how many are draft
     demo_refs = State(0)       # how many of the 4 expected stop refs exist
+    demo_ready = State(0)      # of the demo stops, how many are ready
+    readying = State(False)
+    ready_note = State("")
     seed_error = State("")     # the last set-up failure, shown on the page
     step = State("")           # what set-up was doing, for seed_error
     loading = State(True)
@@ -121,6 +144,7 @@ class SetupPage(App):
         self.demo_stops = 0
         self.demo_drafts = 0
         self.demo_refs = 0
+        self.demo_ready = 0
         if self.t_venues != "":
             venues = await workpeg.get_rows(self.t_venues, limit=ROW_WINDOW)
             self.demo_venues = len([
@@ -141,6 +165,8 @@ class SetupPage(App):
             self.demo_stops = len(mine)
             self.demo_drafts = len([
                 s for s in mine if s["data"].get("status", "") == "draft"])
+            self.demo_ready = len([
+                s for s in mine if s["data"].get("status", "") == "ready"])
             self.demo_refs = len([
                 r for r in ["museum-highlights-1", "museum-highlights-2",
                             "museum-highlights-3", "museum-highlights-4"]
@@ -526,6 +552,247 @@ class SetupPage(App):
             toast(self.seed_error, kind="warning")
         self.working = False
 
+    # ---- demo stops ready without generation -------------------------------
+
+    async def make_demo_ready(self):
+        """Mock media rows for each DEMO1 stop, then status ready. Safe to
+        press twice: a media row whose ref exists is skipped, and a stop
+        that is ready is written ready again."""
+        if self.working or self.readying:
+            return
+        if self.t_stops == "" or self.t_media == "":
+            toast("Set up the tables first.", kind="warning")
+            return
+        self.readying = True
+        self.working = True        # hold table events until the end
+        self.ready_note = ""
+        self.step = "reading stops"
+        try:
+            stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+            mine = [s for s in stops
+                    if s["data"].get("tour_id", "") == DEMO_TOUR_REF]
+            self.step = "reading media"
+            media = await workpeg.get_rows(self.t_media, limit=ROW_WINDOW)
+            have = [m["data"].get("ref", "") for m in media]
+            top = media[0]["position"] if len(media) > 0 else 0
+            base = self.media_base()
+            for s in mine:
+                d = s["data"]
+                self.step = "making media for " + d.get("ref", "")
+                for row in self.mock_media(d, base):
+                    if not (row["ref"] in have):
+                        top = top + 1000
+                        await workpeg.add_row(self.t_media,
+                                              {"data": row, "position": top})
+                        have.append(row["ref"])
+                if d.get("status", "") != "ready":
+                    self.step = "marking " + d.get("ref", "") + " ready"
+                    data = {}
+                    for key in d:
+                        data[key] = d[key]   # update_row replaces data whole
+                    data["status"] = "ready"
+                    await workpeg.update_row(self.t_stops, s["id"],
+                                             {"data": data})
+            self.step = ""
+        except Exception as e:
+            self.ready_note = f"Stopped while {self.step}: {e.message}"
+        await self.load()
+        if self.ready_note == "":
+            self.ready_note = (f"{self.demo_ready} of {DEMO_STOP_COUNT} "
+                               "stops ready")
+            toast(self.ready_note, kind="success")
+        else:
+            toast(self.ready_note, kind="danger")
+        self.working = False
+        self.readying = False
+
+    def media_base(self):
+        """Where the cloud serves /media: the cloud's origin. The Function's
+        MEDIA_BASE_URL is the same place (docs/SPEC.md, media)."""
+        api = store.cloud_api
+        if len(api) > 7 and api[len(api) - 7:] == "/api/v1":
+            return api[:len(api) - 7] + "/media"
+        return api + "/media"
+
+    def mock_media(self, stop, base):
+        """The rows generate_stop's mock provider writes for one stop."""
+        ref = stop.get("ref", "")
+        text = stop.get("text", "")
+        out = []
+        sign = self.sha256_text("sign" + NUL + MOCK_LANGUAGE + NUL
+                                + MOCK_SIGN_VOICE + NUL + text)
+        out.append(self.media_row(ref, "sign", sign,
+                                  f"{base}/mock/sign/{sign}.mp4", 0))
+        spoken = stop.get("audio_description", "")
+        if spoken == "" or spoken is None:
+            spoken = text
+        audio = self.sha256_text("audio" + NUL + MOCK_LANGUAGE + NUL
+                                 + MOCK_AUDIO_VOICE + NUL + spoken)
+        out.append(self.media_row(ref, "audio", audio,
+                                  f"{base}/mock/audio/{audio}.mp3", 0))
+        steps = stop.get("picture_steps", [])
+        if steps is not None and len(steps) > 0:
+            # Same as json.dumps(steps, ensure_ascii=False,
+            # separators=(",", ":")) in the Function.
+            steps_text = json.dumps(steps)
+            picture = self.sha256_text("picture" + NUL + MOCK_LANGUAGE + NUL
+                                       + MOCK_PICTURE_VOICE + NUL + steps_text)
+            out.append(self.media_row(ref, "picture", picture,
+                                      f"{base}/mock/picture/{picture}.json",
+                                      len(self.utf8(steps_text))))
+        return out
+
+    def media_row(self, stop_ref, media_format, digest, url, size):
+        return {
+            "ref": f"{stop_ref}-{media_format}-{digest[:16]}",
+            "stop_id": stop_ref,
+            "format": media_format,
+            "url": url,
+            "cache_hash": digest,
+            "bytes": size,
+            "created_at": dates.now("UTC", True),
+        }
+
+    # SHA-256 in plain arithmetic: a peg has no hash function and no bit
+    # operators, so each bit is taken with // and %. Slow but exact; the
+    # demo needs twelve short hashes.
+
+    def utf8(self, text):
+        units = codec.codes(text)      # UTF-16 code units
+        out = []
+        skip = False
+        for k in range(len(units)):
+            u = units[k]
+            if skip:
+                skip = False
+            elif (u >= 55296 and u < 56320 and k + 1 < len(units)
+                    and units[k + 1] >= 56320 and units[k + 1] < 57344):
+                cp = 65536 + (u - 55296) * 1024 + (units[k + 1] - 56320)
+                skip = True
+                out.append(240 + cp // 262144)
+                out.append(128 + (cp // 4096) % 64)
+                out.append(128 + (cp // 64) % 64)
+                out.append(128 + cp % 64)
+            elif u < 128:
+                out.append(u)
+            elif u < 2048:
+                out.append(192 + u // 64)
+                out.append(128 + u % 64)
+            else:
+                out.append(224 + u // 4096)
+                out.append(128 + (u // 64) % 64)
+                out.append(128 + u % 64)
+        return out
+
+    def sha256_text(self, text):
+        return self.sha256(self.utf8(text))
+
+    def rotr(self, x, n):
+        low = 2 ** n
+        return x // low + (x % low) * (2 ** (32 - n))
+
+    def xor3(self, x, y, z):
+        out = 0
+        p = 1
+        for i in range(32):
+            out = out + ((x // p + y // p + z // p) % 2) * p
+            p = p * 2
+        return out
+
+    def choose(self, e, f, g):
+        out = 0
+        p = 1
+        for i in range(32):
+            if (e // p) % 2 == 1:
+                out = out + ((f // p) % 2) * p
+            else:
+                out = out + ((g // p) % 2) * p
+            p = p * 2
+        return out
+
+    def majority(self, a, b, c):
+        out = 0
+        p = 1
+        for i in range(32):
+            if (a // p) % 2 + (b // p) % 2 + (c // p) % 2 >= 2:
+                out = out + p
+            p = p * 2
+        return out
+
+    def word_hex(self, n):
+        out = ""
+        rest = n
+        for i in range(8):
+            out = HEX[rest % 16] + out
+            rest = rest // 16
+        return out
+
+    def sha256(self, data):
+        k = [1116352408, 1899447441, 3049323471, 3921009573, 961987163,
+             1508970993, 2453635748, 2870763221, 3624381080, 310598401,
+             607225278, 1426881987, 1925078388, 2162078206, 2614888103,
+             3248222580, 3835390401, 4022224774, 264347078, 604807628,
+             770255983, 1249150122, 1555081692, 1996064986, 2554220882,
+             2821834349, 2952996808, 3210313671, 3336571891, 3584528711,
+             113926993, 338241895, 666307205, 773529912, 1294757372,
+             1396182291, 1695183700, 1986661051, 2177026350, 2456956037,
+             2730485921, 2820302411, 3259730800, 3345764771, 3516065817,
+             3600352804, 4094571909, 275423344, 430227734, 506948616,
+             659060556, 883997877, 958139571, 1322822218, 1537002063,
+             1747873779, 1955562222, 2024104815, 2227730452, 2361852424,
+             2428436474, 2756734187, 3204031479, 3329325298]
+        hv = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119,
+              2600822924, 528734635, 1541459225]
+        size = len(data)
+        msg = []
+        for v in data:
+            msg.append(v)          # a copy: data itself is never changed
+        bits = size * 8
+        msg.append(128)
+        for z in range((55 - size % 64 + 64) % 64):
+            msg.append(0)
+        for i in range(8):
+            msg.append((bits // (2 ** (8 * (7 - i)))) % 256)
+        for blk in range(len(msg) // 64):
+            o = blk * 64
+            w = []
+            for t in range(16):
+                w.append(((msg[o + 4 * t] * 256 + msg[o + 4 * t + 1]) * 256
+                          + msg[o + 4 * t + 2]) * 256 + msg[o + 4 * t + 3])
+            for t in range(16, 64):
+                x = w[t - 15]
+                s0 = self.xor3(self.rotr(x, 7), self.rotr(x, 18), x // 8)
+                y = w[t - 2]
+                s1 = self.xor3(self.rotr(y, 17), self.rotr(y, 19), y // 1024)
+                w.append((w[t - 16] + s0 + w[t - 7] + s1) % WORD)
+            a = hv[0]
+            b = hv[1]
+            c = hv[2]
+            d = hv[3]
+            e = hv[4]
+            f = hv[5]
+            g = hv[6]
+            hh = hv[7]
+            for t in range(64):
+                big1 = self.xor3(self.rotr(e, 6), self.rotr(e, 11),
+                                 self.rotr(e, 25))
+                t1 = (hh + big1 + self.choose(e, f, g) + k[t] + w[t]) % WORD
+                big0 = self.xor3(self.rotr(a, 2), self.rotr(a, 13),
+                                 self.rotr(a, 22))
+                t2 = (big0 + self.majority(a, b, c)) % WORD
+                hh = g
+                g = f
+                f = e
+                e = (d + t1) % WORD
+                d = c
+                c = b
+                b = a
+                a = (t1 + t2) % WORD
+            hv = [(hv[0] + a) % WORD, (hv[1] + b) % WORD, (hv[2] + c) % WORD,
+                  (hv[3] + d) % WORD, (hv[4] + e) % WORD, (hv[5] + f) % WORD,
+                  (hv[6] + g) % WORD, (hv[7] + hh) % WORD]
+        return "".join([self.word_hex(v) for v in hv])
+
     # ---- view -------------------------------------------------------------
 
     def build(self):
@@ -585,10 +852,34 @@ class SetupPage(App):
                          variant="muted"),
                     Text(self.seed_error, tone="danger",
                          visible=self.seed_error != ""),
+                    Row(
+                        Expanded(Text(f"{self.demo_ready} of "
+                                      f"{DEMO_STOP_COUNT} stops ready",
+                                      variant="muted")),
+                        self.ready_button(),
+                        gap=16, align="center",
+                        visible=self.demo_loaded,
+                    ),
+                    Text("For testing while the Function waits for review: "
+                         "writes mock media rows and sets the DEMO1 stops to "
+                         "ready. No media is generated.", variant="caption",
+                         visible=self.demo_loaded),
+                    Text(self.ready_note, tone="danger",
+                         visible=self.ready_note != ""
+                         and self.ready_note[:8] == "Stopped "),
                     gap=16,
                 ),
                 variant="card", padding=24,
             )
+
+    def ready_button(self):
+        if self.readying:
+            return Button("Making stops ready...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Make demo stops ready (no generation)",
+                          variant="outline-gray", icon="circle-check",
+                          on_click=self.make_demo_ready)
 
     def tables_tag(self):
         if len(self.missing) == 0 and self.replies_need_ref:
