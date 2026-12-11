@@ -68,7 +68,12 @@ class Landing(App):
 
 class Main(Router):
     # page_title is written by each page and shown in the Scaffold's top bar.
-    store = Store(business="", page_title="")
+    # cloud_api is the VisitX cloud's base URL: the ONE place it is set
+    # (docs/SPEC.md, "Cloud API"). Right in every business, so it may live
+    # in the Store. Dev: the local FastAPI; switch to
+    # https://<NGROK_DOMAIN>/api/v1 once the tunnel is reserved.
+    store = Store(business="", page_title="",
+                  cloud_api="http://localhost:8000/api/v1")
     routes = [
         Route("/", Landing),
         Shell(AppShell, "/b/[business_id]", [

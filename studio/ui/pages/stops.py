@@ -2,15 +2,19 @@
 
 Lists the tour's stops in order. Each stop can be edited in place (title,
 guide text, simple text), approved, or, when it is stuck in Approved, sent
-for generation again. Approving is a row save: the stops table's post-save
+for generation again. "Publish tour" sends the tour's Ready stops, with the
+media URLs the Function wrote to visitx-media, to the VisitX cloud, which
+serves them to visitors (docs/SPEC.md, PUT /studio/tours/:ref). Approving is a row save: the stops table's post-save
 hook (the VisitX Function, owned by studio/functions/) is what starts media
 generation. "Retry generation" saves the row again, unchanged, so the hook
 runs again.
 """
+import json
+
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Input, TextInput, TextArea, biz_url, navigate, on_table_change,
-    route, set_title, store, toast, workpeg,
+    Button, Input, TextInput, TextArea, biz_url, codec, http, navigate,
+    on_table_change, route, set_title, store, toast, workpeg,
 )
 
 from components import (
@@ -18,9 +22,20 @@ from components import (
 )
 
 # Table labels, as in pages/setup.py.
+VENUES = "visitx-venues"
 TOURS = "visitx-tours"
 STOPS = "visitx-stops"
+MEDIA = "visitx-media"
 ROW_WINDOW = 500
+
+# A ref goes into the cloud's URL, and people can edit rows, so only these
+# characters are sent.
+REF_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
+HEX = "0123456789abcdef"
+MOD_A = 4294967291
+MOD_B = 4294967279
+MOD_C = 4294967231
+MOD_D = 4294967197
 
 
 class StopsPage(App):
@@ -41,6 +56,9 @@ class StopsPage(App):
     edit_title = State("")
     edit_text = State("")
     edit_simple = State("")
+    token = State("")          # VisitX cloud access token: page memory only
+    publishing = State(False)
+    cloud_note = State("")     # the last cloud problem, shown until it clears
 
     async def on_mount(self):
         self.tour_ref = route.ref           # capture BEFORE the first await
@@ -223,6 +241,152 @@ class StopsPage(App):
     def back(self):
         navigate(biz_url("/tours"))
 
+    # ---- publish to the cloud -----------------------------------------------
+
+    def safe_ref(self, value):
+        """value when it is 1 to 64 of a-z, 0-9, - and _, else ""."""
+        text = value if value is not None else ""
+        if len(text) == 0 or len(text) > 64:
+            return ""
+        for ch in text:
+            if ch not in REF_SAFE:
+                return ""
+        return text
+
+    def hash_codes(self, codes):
+        """A fingerprint of a text's character codes: 32 hex digits from
+        four polynomial hashes. It tells a changed tour from an unchanged
+        one; it is not a cryptographic hash and guards nothing. (Formnow's
+        hash_codes; Formnow is MIT licensed, Copyright (c) 2026 Workpeg.)"""
+        a = 17
+        b = 31
+        c = 101
+        d = 7919
+        for code in codes:
+            a = (a * 31 + code) % MOD_A
+            b = (b * 37 + code) % MOD_B
+            c = (c * 131 + code) % MOD_C
+            d = (d * 257 + code) % MOD_D
+        a = (a * 31 + len(codes)) % MOD_A
+        return self.hex8(a) + self.hex8(b) + self.hex8(c) + self.hex8(d)
+
+    def hex8(self, n):
+        out = ""
+        rest = n
+        for i in range(8):
+            out = HEX[rest % 16] + out
+            rest = rest // 16
+        return out
+
+    def cloud_problem(self, e):
+        """One plain sentence for a failed cloud call."""
+        if e.status == 0:
+            return (f"The VisitX cloud is unreachable at {store.cloud_api}. "
+                    "It may not be running yet. Nothing was published.")
+        elif e.status == 401:
+            return ("Not signed in to the VisitX cloud yet. Sign in, then "
+                    "publish again.")
+        elif e.problem == "join-code-taken":
+            return ("Another business already uses this join code on the "
+                    "VisitX cloud. Change the tour's join code.")
+        else:
+            return f"The VisitX cloud refused it ({e.status}): {e.message}"
+
+    async def publish(self):
+        if self.publishing or self.busy_id != 0 or self.approving_all:
+            return
+        ref = self.safe_ref(self.tour_ref)
+        if ref == "":
+            toast("This tour's id has characters a web address cannot "
+                  "carry.", kind="danger")
+            return
+        self.publishing = True
+        self.cloud_note = ""
+        body = None
+        try:
+            body = await self.publish_body(ref)
+        except Exception as e:
+            toast(e.message, kind="danger")
+        if body is not None and len(body["stops"]) == 0:
+            toast("No stop is Ready yet. Approve stops and wait for their "
+                  "media.", kind="warning")
+            body = None
+        if body is not None:
+            try:
+                answer = await http.put(
+                    f"{store.cloud_api}/studio/tours/{ref}", body,
+                    auth=self.token)
+                if answer.get("unchanged", False):
+                    toast("Already published. Nothing changed.",
+                          kind="info")
+                else:
+                    toast(f"Published {len(body['stops'])} stops. Visitors "
+                          f"can join with {body['joinCode']}.",
+                          kind="success")
+            except Exception as e:
+                self.cloud_note = self.cloud_problem(e)
+                toast(self.cloud_note, kind="danger")
+        self.publishing = False
+
+    async def publish_body(self, ref):
+        """The public copy of this tour: its Ready stops with their media,
+        read fresh from the tables (docs/SPEC.md, "Published stop JSON")."""
+        found = await workpeg.get_tables(VENUES)
+        t_venues = found[0]["uuid"] if len(found) > 0 else ""
+        found = await workpeg.get_tables(MEDIA)
+        t_media = found[0]["uuid"] if len(found) > 0 else ""
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        tour = next((t for t in tours if t["data"]["ref"] == ref), None)
+        if tour is None:
+            return None
+        venues = []
+        if t_venues != "":
+            venues = await workpeg.get_rows(t_venues, limit=ROW_WINDOW)
+        venue = next((v for v in venues
+                      if v["data"]["ref"] == tour["data"]["venue_id"]), None)
+        media_rows = []
+        if t_media != "":
+            media_rows = await workpeg.get_rows(t_media, limit=ROW_WINDOW)
+        rows = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        ready = [s for s in rows if s["data"]["tour_id"] == ref
+                 and s["data"]["status"] == "ready"]
+        order = sorted([s["data"]["position"] for s in ready])
+        stops = []
+        for p in order:
+            s = next((x for x in ready if x["data"]["position"] == p), None)
+            d = s["data"]
+            media = {}
+            for m in media_rows:
+                md = m["data"]
+                if md.get("stop_id", "") == d["ref"]:
+                    media[md.get("format", "")] = {
+                        "url": md.get("url", ""),
+                        "bytes": md.get("bytes", 0),
+                    }
+            stops.append({
+                "ref": d["ref"],
+                "position": d["position"],
+                "title": d["title"],
+                "text": d["text"],
+                "simpleText": d.get("simple_text", ""),
+                "markerId": d.get("marker_id", None),
+                "pictureSteps": d.get("picture_steps", []),
+                "audioDescription": d.get("audio_description", ""),
+                "media": media,
+            })
+        body = {
+            "title": tour["data"]["title"],
+            "joinCode": tour["data"]["join_code"],
+            "signLanguage": tour["data"].get("sign_language", "asl"),
+            "venue": {
+                "ref": tour["data"]["venue_id"],
+                "name": venue["data"]["name"] if venue is not None else "",
+            },
+            "stops": stops,
+        }
+        body["fingerprint"] = self.hash_codes(codec.codes(json.dumps(body)))
+        return body
+
     # ---- view -------------------------------------------------------------
 
     def build(self):
@@ -236,8 +400,14 @@ class StopsPage(App):
                     self.header_title(),
                     f"{len(self.stops)} stops: {self.drafts} draft, "
                     f"{self.ready} ready.",
-                    self.approve_all_button(),
+                    Row(
+                        self.publish_button(),
+                        self.approve_all_button(),
+                        gap=8, align="center",
+                    ),
                 ),
+                Text(self.cloud_note, tone="danger",
+                     visible=self.cloud_note != ""),
                 self.body(),
                 gap=24,
             ),
@@ -249,6 +419,20 @@ class StopsPage(App):
             return self.tour_title
         else:
             return "Stops"
+
+    def publish_button(self):
+        # One primary per view: Publish is primary once nothing is Draft.
+        if self.publishing:
+            return Button("Publishing...", disabled=True)
+        elif self.drafts > 0:
+            return Button("Publish tour", variant="outline-gray",
+                          icon="cloud-upload", on_click=self.publish,
+                          visible=self.ready > 0 and self.busy_id == 0
+                          and not self.approving_all)
+        else:
+            return Button("Publish tour", icon="cloud-upload",
+                          on_click=self.publish,
+                          visible=self.ready > 0 and self.busy_id == 0)
 
     def approve_all_button(self):
         if self.approving_all:
