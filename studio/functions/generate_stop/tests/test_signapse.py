@@ -125,3 +125,78 @@ class SignapseTests(unittest.TestCase):
             with self.assertRaises(signapse.SignapseError) as caught:
                 signapse.generate("A short museum stop.")
         self.assertEqual(str(caught.exception), "Signapse token request failed with status 502.")
+
+    def test_generate_303_gives_the_location_without_sending_authorization_there(self):
+        location = "https://storage.example/videos/clip.mp4?X-Signature=secret-signature"
+        calls = []
+
+        def fake_request(method, url, body, headers):
+            calls.append((method, url, dict(headers)))
+            if url == signapse.TOKEN_URL:
+                return signapse.Response(200, {"Content-Type": "application/json"}, b'{"access_token":"recorded-token","expires_in":3600}')
+            if url == signapse.GENERATE_URL:
+                return signapse.Response(303, {"Location": location}, b"")
+            return signapse.Response(200, {"Content-Type": "video/mp4"}, b"recorded-mp4")
+
+        with patch.dict(os.environ, self.environment, clear=False), patch.object(signapse, "_request", fake_request), \
+                self.assertLogs(level="INFO") as logs:
+            result = signapse.generate("A short museum stop.")
+
+        self.assertEqual(result.url, location)
+        self.assertEqual(result.file_bytes, b"recorded-mp4")
+        self.assertEqual(calls[1][2]["Authorization"], "Bearer recorded-token")
+        fetched = [call for call in calls if call[1] == location]
+        self.assertEqual(len(fetched), 1)
+        self.assertNotIn("Authorization", fetched[0][2])
+        logged = "\n".join(logs.output)
+        self.assertIn("storage.example", logged)
+        self.assertNotIn("secret-signature", logged)
+        self.assertNotIn("/videos/clip.mp4", logged)
+
+    def test_location_answering_json_is_polled_without_authorization(self):
+        location = "https://storage.example/jobs/1?sig=abc"
+        answers = iter([
+            signapse.Response(200, {"Content-Type": "application/json"}, b'{"status":"processing"}'),
+            signapse.Response(200, {"Content-Type": "application/json"}, b'{"status":"complete","url":"https://storage.example/v.mp4"}'),
+        ])
+        seen = []
+
+        def fake_request(method, url, body, headers):
+            seen.append(dict(headers))
+            return next(answers)
+
+        with patch.object(signapse, "_request", fake_request), patch.object(signapse.time, "sleep"):
+            result = signapse._resolve_response("generate", signapse.Response(303, {"location": location}, b""))
+        self.assertEqual(result.url, "https://storage.example/v.mp4")
+        self.assertTrue(all("Authorization" not in headers for headers in seen))
+
+    def test_download_sends_no_authorization_header(self):
+        sent = []
+
+        class FakeResponse:
+            status = 200
+            headers = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"video"
+
+        def fake_urlopen(request, timeout):
+            sent.append({name.lower(): value for name, value in request.header_items()})
+            return FakeResponse()
+
+        signapse._token_value = "recorded-token"  # a cached token must not leak into downloads
+        with patch.object(signapse, "urlopen", fake_urlopen):
+            self.assertEqual(signapse.download("https://storage.example/v.mp4"), b"video")
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn("authorization", sent[0])
+
+    def test_redirects_are_not_followed_by_urllib(self):
+        handlers = [type(handler).__name__ for handler in signapse._opener.handlers]
+        self.assertIn("_NoRedirect", handlers)
+        self.assertNotIn("HTTPRedirectHandler", handlers)

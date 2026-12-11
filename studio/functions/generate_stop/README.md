@@ -29,6 +29,22 @@ before expiry, then posts the exact Signapse download request. The first real
 response from each endpoint logs only its status, redacted headers, and JSON
 keys. It never logs request bodies, tokens, client IDs, or client secrets.
 
+`POST /v2/generate` with delivery `download` answers `303 See Other` with a
+`Location`. Redirects are never followed automatically, because urllib would
+carry the `Authorization` header to the storage host named there (which
+refused it with 400). The `Location` is the result: it is fetched with no
+`Authorization` header, and if it answers JSON instead of video, that JSON is
+read like a poll answer (`status`, `url`) and polled, still without
+`Authorization`. `download()` never sends auth headers. Logs show only the
+`Location`'s host, never the full URL, which may carry a signed query string.
+
+**These links are probably temporary.** A signed storage URL expires, so a
+Signapse URL the Function stores in `visitx-media` is only good for a short
+time. The DEMO1 demo does not rely on it: it uses the clips
+`scripts/make_demo_clips.py` saves once as `cloud/media/<key>.mp4`, which
+the cloud serves at `/media/<key>.mp4`. Lasting storage for generated sign
+video is still to be chosen.
+
 Signapse URL and job/poll responses are supported. Set
 `SIGNAPSE_POLL_URL_TEMPLATE` only if the provider supplies a job id without a
 polling URL; use `{job_id}` as its placeholder. Direct video bytes are

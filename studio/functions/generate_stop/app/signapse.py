@@ -14,7 +14,8 @@ import time
 import uuid
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 TOKEN_URL = "https://token.api.production.signapsesolutions.com/token"
@@ -25,6 +26,7 @@ POLL_TIMEOUT_SECONDS = 60
 USER_AGENT = "VisitX/1.0"
 ERROR_FIELDS = ("error", "error_description", "detail", "message")
 MAX_ERROR_LENGTH = 300
+REDIRECTS = {301, 302, 303, 307, 308}
 
 _token_value = ""
 _token_expires_at = 0.0
@@ -66,7 +68,23 @@ def _multipart(values: dict[str, str]) -> tuple[bytes, str]:
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    """Hand 3xx answers back instead of following them: urllib would send
+    our Authorization header on to the storage host the Location names."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        return None
+
+
+_opener = build_opener(_NoRedirect)
+
+
+def urlopen(request: Request, timeout: float):
+    return _opener.open(request, timeout=timeout)
+
+
 def _request(method: str, url: str, body: bytes | None, headers: dict[str, str]) -> Response:
+    """One request. Redirects come back as responses, never followed."""
     headers = {"User-Agent": USER_AGENT, **headers}
     request = Request(url, data=body, headers=headers, method=method)
     try:
@@ -126,12 +144,32 @@ def _failure(what: str, response: Response, secrets: tuple[str, ...] = ()) -> Si
     return SignapseError(f"Signapse {what} failed with status {response.status}{suffix}")
 
 
+def _header(response: Response, name: str) -> str:
+    for key, value in response.headers.items():
+        if key.lower() == name.lower():
+            return value
+    return ""
+
+
+def _host(url: str) -> str:
+    """Only the host of a URL: a signed query string must never be logged."""
+    try:
+        return urlsplit(url).hostname or "[no host]"
+    except ValueError:
+        return "[bad url]"
+
+
 def _safe_headers(headers: dict[str, str]) -> dict[str, str]:
     secret_names = {"authorization", "set-cookie", "cookie", "x-api-key"}
-    return {
-        key: ("[redacted]" if key.lower() in secret_names else value)
-        for key, value in headers.items()
-    }
+    safe = {}
+    for key, value in headers.items():
+        if key.lower() in secret_names:
+            safe[key] = "[redacted]"
+        elif key.lower() in {"location", "content-location"}:
+            safe[key] = f"[host {_host(value)}]"
+        else:
+            safe[key] = value
+    return safe
 
 
 def _log_response_once(label: str, response: Response, body: dict | None) -> None:
@@ -221,7 +259,14 @@ def _is_failed(value: dict) -> bool:
 
 
 def _resolve_response(label: str, response: Response) -> Result | None:
-    content_type = response.headers.get("Content-Type", response.headers.get("content-type", "")).lower()
+    content_type = _header(response, "Content-Type").lower()
+    if response.status in REDIRECTS:
+        location = _header(response, "Location")
+        _log_response_once(label, response, None)
+        if not location.startswith(("https://", "http://")):
+            raise SignapseError(f"Signapse {label} redirect had no usable Location.")
+        logging.info("Signapse %s redirected to host %s", label, _host(location))
+        return _follow_location(location)
     if response.status < 200 or response.status >= 300:
         try:
             _log_response_once(label, response, _json(response))
@@ -239,6 +284,43 @@ def _resolve_response(label: str, response: Response) -> Result | None:
     if _is_failed(value):
         raise SignapseError("Signapse generation reported a failed job.")
     return None
+
+
+def _follow_location(location: str) -> Result:
+    """Fetch a redirect's Location WITHOUT Authorization. Video: the
+    Location is the result (with the bytes already fetched). JSON: treat it
+    as a poll answer (status, url fields), polling that Location."""
+    deadline = time.monotonic() + POLL_TIMEOUT_SECONDS
+    url = location
+    hops = 0
+    while True:
+        response = _request_once_with_network_retry("GET", url, None, {})
+        if response.status in REDIRECTS:
+            hops += 1
+            if hops > 5:
+                raise SignapseError("Signapse result redirected too many times.")
+            nxt = _header(response, "Location")
+            if not nxt.startswith(("https://", "http://")):
+                raise SignapseError("Signapse result redirect had no usable Location.")
+            logging.info("Signapse result redirected to host %s", _host(nxt))
+            url = nxt
+            location = nxt
+            continue
+        if response.status < 200 or response.status >= 300:
+            raise _failure("result request", response)
+        if "json" not in _header(response, "Content-Type").lower():
+            return Result(url=location, file_bytes=response.body)
+        value = _json(response)
+        found = _find_url(value)
+        if found:
+            return Result(url=found)
+        if _is_failed(value):
+            raise SignapseError("Signapse generation reported a failed job.")
+        if not _is_pending(value):
+            raise SignapseError("Signapse returned a job response without a download URL.")
+        if time.monotonic() >= deadline:
+            raise SignapseError("Signapse generation timed out while polling the job.")
+        time.sleep(1)
 
 
 def generate(text: str) -> Result:
@@ -283,11 +365,19 @@ def generate(text: str) -> Result:
 
 
 def download(url: str) -> bytes:
-    """Download the temporary Signapse URL for the local demo-clip script."""
-    response = _request_once_with_network_retry("GET", url, None, {})
-    if response.status < 200 or response.status >= 300:
-        raise _failure("download", response)
-    return response.body
+    """Download the temporary Signapse URL for the local demo-clip script.
+    Never with Authorization; redirects are followed by hand, a few hops."""
+    for _ in range(5):
+        response = _request_once_with_network_retry("GET", url, None, {})
+        if response.status in REDIRECTS:
+            url = _header(response, "Location")
+            if not url.startswith(("https://", "http://")):
+                raise SignapseError("Signapse download redirect had no usable Location.")
+            continue
+        if response.status < 200 or response.status >= 300:
+            raise _failure("download", response)
+        return response.body
+    raise SignapseError("Signapse download redirected too many times.")
 
 
 def reset_for_tests() -> None:
