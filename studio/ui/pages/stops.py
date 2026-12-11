@@ -13,7 +13,7 @@ import json
 
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Input, TextInput, TextArea, biz_url, clock, codec, http,
+    Button, Input, TextInput, TextArea, Video, biz_url, clock, codec, http,
     navigate, on_table_change, route, set_interval, set_title, store, toast,
     workpeg,
 )
@@ -46,6 +46,8 @@ class StopsPage(App):
     tour_title = State("")
     t_tours = State("")
     t_stops = State("")
+    t_media = State("")        # optional: only for the sign video previews
+    sign_urls = State({})      # stop ref -> its sign media URL
     stops = State([])          # this tour's stop rows, in stop order
     drafts = State(0)
     ready = State(0)
@@ -82,7 +84,8 @@ class StopsPage(App):
         # Only the tours and stops tables matter here; "resync" and the
         # table list come with table "" and always reload.
         if (event["table"] == "" or event["table"] == self.t_stops
-                or event["table"] == self.t_tours):
+                or event["table"] == self.t_tours
+                or (self.t_media != "" and event["table"] == self.t_media)):
             await self.load()
 
     async def find_tables(self):
@@ -90,6 +93,8 @@ class StopsPage(App):
         self.t_tours = found[0]["uuid"] if len(found) > 0 else ""
         found = await workpeg.get_tables(STOPS)
         self.t_stops = found[0]["uuid"] if len(found) > 0 else ""
+        found = await workpeg.get_tables(MEDIA)
+        self.t_media = found[0]["uuid"] if len(found) > 0 else ""
         self.needs_setup = self.t_tours == "" or self.t_stops == ""
 
     async def load(self):
@@ -117,10 +122,23 @@ class StopsPage(App):
                                    if s["data"]["status"] == "draft"])
                 self.ready = len([s for s in mine
                                   if s["data"]["status"] == "ready"])
+                await self.load_sign_urls()
             self.error = ""
         except Exception as e:
             self.error = e.message
         self.loading = False
+
+    async def load_sign_urls(self):
+        """Each stop's sign video, picked the way Publish picks it (the
+        last matching row read wins), so the preview is what visitors get."""
+        urls = {}
+        if self.t_media != "":
+            media = await workpeg.get_rows(self.t_media, limit=ROW_WINDOW)
+            for m in media:
+                md = m["data"]
+                if md.get("format", "") == "sign" and md.get("url", "") != "":
+                    urls[md.get("stop_id", "")] = md.get("url", "")
+        self.sign_urls = urls
 
     async def retry(self):
         self.loading = True
@@ -657,6 +675,22 @@ class StopsPage(App):
                     Text("Approved. Waiting for media to be generated.",
                          variant="caption",
                          visible=s["data"]["status"] == "approved"),
+                    Column(
+                        Text("Sign video", variant="label"),
+                        Video(self.sign_urls.get(s["data"]["ref"], ""),
+                              controls=True, width=480, radius=8),
+                        Text("Plays what Publish sends to visitors. If it "
+                             "does not play, the clip is not in "
+                             "cloud/media yet or the cloud is not running.",
+                             variant="caption"),
+                        gap=4,
+                        visible=s["data"]["status"] == "ready"
+                        and self.sign_urls.get(s["data"]["ref"], "") != "",
+                    ),
+                    Text("Ready, but no sign video is recorded for this "
+                         "stop.", variant="caption",
+                         visible=s["data"]["status"] == "ready"
+                         and self.sign_urls.get(s["data"]["ref"], "") == ""),
                     Row(
                         Text("Saving...", variant="muted",
                              visible=self.busy_id == s["id"]),
