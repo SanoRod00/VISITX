@@ -13,6 +13,10 @@ export type Stop = {
   markerId: number | null;
   pictureSteps: string[];
   audioDescription: string | null;
+  signText?: string | null; // signed instead of text when present
+  sensoryNote?: string | null; // noise, light, crowds at this stop
+  touchNote?: string | null; // what may be touched, and how
+  audioMore?: string | null; // extra description for audio listeners
   media: Partial<Record<"sign" | "audio" | "picture", MediaFile>>;
 };
 

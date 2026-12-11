@@ -21,7 +21,7 @@ row's `ref` in the column named in SPEC.md (`venue_id`, `tour_id`, `stop_id`,
 |---|---|
 | `visitx-venues` | `ref`*, `name`* |
 | `visitx-tours` | `ref`*, `venue_id`*, `title`*, `join_code`*, `sign_language` |
-| `visitx-stops` | `ref`*, `tour_id`*, `position`* (number), `title`*, `text`*, `simple_text`, `marker_id` (number), `status`* (draft, approved, ready), `picture_steps` (list of text), `audio_description` |
+| `visitx-stops` | `ref`*, `tour_id`*, `position`* (number), `title`*, `text`*, `simple_text`, `marker_id` (number), `status`* (draft, approved, ready), `picture_steps` (list of text), `audio_description`, `sign_text` (signed instead of `text` when set; it keys the sign media), `sensory_note`, `touch_note`, `audio_more` |
 | `visitx-media` | `ref`*, `stop_id`*, `format`* (sign, audio, picture, captions, text), `url`*, `cache_hash`*, `bytes` (number), `created_at` (datetime) |
 | `visitx-sessions` | `ref`*, `tour_id`*, `guide_token`* (unused: stays `pending`; the guide's authority is their Workpeg sign-in), `current_position` (number), `status`* (live, ended), `started_at` (datetime) |
 | `visitx-replies` | `ref` (the cloud's reply id), `session_id`*, `visitor_id`*, `card_id`, `text`, `created_at` (datetime) |

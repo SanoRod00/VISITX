@@ -142,7 +142,8 @@ def mock_media_url(media_format, digest, suffix):
 
 def sign_media(stop, language):
     provider = os.getenv("SIGN_PROVIDER", "mock").strip().lower()
-    text = stop.get("text", "")
+    # sign_text, when the stop has one, is what is signed (docs/SPEC.md).
+    text = stop.get("sign_text", "") or stop.get("text", "")
     voice = f"sign:{provider}"
     digest = cache_key("sign", language, voice, text)
     if provider == "mock":

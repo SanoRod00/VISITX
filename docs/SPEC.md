@@ -115,10 +115,20 @@ What `PUT /studio/tours/:ref` sends per stop, and what `GET /tours/:code` return
   "markerId": 2,
   "pictureSteps": ["Look at the drum", "Drum means king", "Look, do not touch"],
   "audioDescription": "Rwandan drums like this one are usually carved from ...",
+  "signText": "", "sensoryNote": "The drum room is quiet and dim.",
+  "touchNote": "Do not touch the drum. A touch copy is by the door.",
+  "audioMore": "",
   "media": { "sign":    { "url": "https://media.example/sign/ab12.mp4", "bytes": 812000 },
              "audio":   { "url": "https://media.example/audio/cd34.mp3", "bytes": 96000 },
              "picture": { "url": "https://media.example/picture/ef56.png", "bytes": 40000 } } }
 ```
+
+`signText`, `sensoryNote`, `touchNote` and `audioMore` are optional (`""` when unset; from
+the `visitx-stops` columns `sign_text`, `sensory_note`, `touch_note`, `audio_more`).
+`signText` is what is signed instead of `text`: when present it replaces `text` in the sign
+cache key, `sha256("sign" NUL language NUL voice NUL (sign_text or text))`. `sensoryNote`
+warns about noise, light or crowds; `touchNote` says what may be touched; `audioMore` is extra
+description for audio listeners.
 
 Visitor formats: `sign`, `audio`, `picture`, `captions`, `text`. Captions and text need no
 media file: they are built from `text` and `simpleText`.

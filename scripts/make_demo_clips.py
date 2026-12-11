@@ -36,7 +36,7 @@ def main() -> int:
             positions = ", ".join(str(stop["position"]) for stop in demo["stops"])
             parser.error(f"--only {args.only}: no stop at that position (positions: {positions})")
     for stop in stops:
-        text = stop["text"]
+        text = stop.get("signText") or stop["text"]   # sign_text wins, as in the Function
         digest = cache_key("sign", language, "sign:signapse", text)
         target = output / f"{digest}.mp4"
         if target.exists():

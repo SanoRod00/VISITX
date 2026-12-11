@@ -62,6 +62,10 @@ class StopsPage(App):
     edit_title = State("")
     edit_text = State("")
     edit_simple = State("")
+    edit_sign = State("")
+    edit_sensory = State("")
+    edit_touch = State("")
+    edit_more = State("")
     token = State("")          # VisitX cloud access token: page memory only
     publishing = State(False)
     cloud_note = State("")     # the last cloud problem, shown until it clears
@@ -166,19 +170,25 @@ class StopsPage(App):
         self.loading = True
         await self.load()
 
-    def stop_data(self, d, title, text, simple, status):
-        """Every column of a stop row: update_row replaces data whole."""
+    def stop_data(self, d, status):
+        """Every column of a stop row, from d, with this status:
+        update_row replaces data whole. The four notes are optional
+        columns, so an older row may not have them."""
         return {
             "ref": d["ref"],
             "tour_id": d["tour_id"],
             "position": d["position"],
-            "title": title,
-            "text": text,
-            "simple_text": simple,
+            "title": d["title"],
+            "text": d["text"],
+            "simple_text": d.get("simple_text", ""),
             "marker_id": d.get("marker_id", None),
             "status": status,
             "picture_steps": d.get("picture_steps", []),
             "audio_description": d.get("audio_description", ""),
+            "sign_text": d.get("sign_text", ""),
+            "sensory_note": d.get("sensory_note", ""),
+            "touch_note": d.get("touch_note", ""),
+            "audio_more": d.get("audio_more", ""),
         }
 
     # ---- edit in place ----------------------------------------------------
@@ -190,7 +200,14 @@ class StopsPage(App):
         self.edit_title = row["data"]["title"]
         self.edit_text = row["data"]["text"]
         self.edit_simple = row["data"].get("simple_text", "")
+        self.edit_sign = self.blank(row["data"].get("sign_text", ""))
+        self.edit_sensory = self.blank(row["data"].get("sensory_note", ""))
+        self.edit_touch = self.blank(row["data"].get("touch_note", ""))
+        self.edit_more = self.blank(row["data"].get("audio_more", ""))
         self.editing = row_id
+
+    def blank(self, value):
+        return value if value is not None else ""
 
     def cancel_edit(self):
         self.editing = 0
@@ -203,6 +220,18 @@ class StopsPage(App):
 
     def set_edit_simple(self, value):
         self.edit_simple = value
+
+    def set_edit_sign(self, value):
+        self.edit_sign = value
+
+    def set_edit_sensory(self, value):
+        self.edit_sensory = value
+
+    def set_edit_touch(self, value):
+        self.edit_touch = value
+
+    def set_edit_more(self, value):
+        self.edit_more = value
 
     async def save_edit(self):
         if self.busy_id != 0 or self.editing == 0:
@@ -217,12 +246,16 @@ class StopsPage(App):
         self.busy_id = row["id"]
         # Changed words make any generated media stale, so an edited stop
         # goes back to Draft and is approved again.
+        data = self.stop_data(row["data"], "draft")
+        data["title"] = self.edit_title.strip()
+        data["text"] = self.edit_text.strip()
+        data["simple_text"] = self.edit_simple.strip()
+        data["sign_text"] = self.edit_sign.strip()
+        data["sensory_note"] = self.edit_sensory.strip()
+        data["touch_note"] = self.edit_touch.strip()
+        data["audio_more"] = self.edit_more.strip()
         try:
-            await workpeg.update_row(self.t_stops, row["id"], {
-                "data": self.stop_data(row["data"], self.edit_title.strip(),
-                                       self.edit_text.strip(),
-                                       self.edit_simple.strip(), "draft"),
-            })
+            await workpeg.update_row(self.t_stops, row["id"], {"data": data})
             self.editing = 0
             toast("Stop saved. Approve it again when it is right.",
                   kind="success")
@@ -234,10 +267,8 @@ class StopsPage(App):
     # ---- approve and retry --------------------------------------------------
 
     async def set_status(self, row, status):
-        d = row["data"]
         await workpeg.update_row(self.t_stops, row["id"], {
-            "data": self.stop_data(d, d["title"], d["text"],
-                                   d.get("simple_text", ""), status),
+            "data": self.stop_data(row["data"], status),
         })
 
     async def approve(self, row_id):
@@ -532,6 +563,10 @@ class StopsPage(App):
                 "markerId": d.get("marker_id", None),
                 "pictureSteps": d.get("picture_steps", []),
                 "audioDescription": d.get("audio_description", ""),
+                "signText": self.blank(d.get("sign_text", "")),
+                "sensoryNote": self.blank(d.get("sensory_note", "")),
+                "touchNote": self.blank(d.get("touch_note", "")),
+                "audioMore": self.blank(d.get("audio_more", "")),
                 "media": media,
             })
         body = {
@@ -663,6 +698,23 @@ class StopsPage(App):
                           label="Simple text",
                           hint="Very simple words, at most 2 short "
                                "sentences."),
+                    Input(TextArea(value=self.edit_sign,
+                                   on_change=self.set_edit_sign, rows=3),
+                          label="Sign text (optional)",
+                          hint="Signed instead of the guide text. Leave "
+                               "empty to sign the guide text."),
+                    Input(TextArea(value=self.edit_sensory,
+                                   on_change=self.set_edit_sensory, rows=2),
+                          label="Sensory note (optional)",
+                          hint="Noise, light or crowds at this stop."),
+                    Input(TextArea(value=self.edit_touch,
+                                   on_change=self.set_edit_touch, rows=2),
+                          label="Touch note (optional)",
+                          hint="What may be touched here, and how."),
+                    Input(TextArea(value=self.edit_more,
+                                   on_change=self.set_edit_more, rows=3),
+                          label="More for audio (optional)",
+                          hint="Extra description for audio listeners."),
                     Text("Saving sets this stop back to Draft.",
                          variant="caption"),
                     Row(
@@ -696,6 +748,36 @@ class StopsPage(App):
                         Text(s["data"].get("simple_text", ""),
                              variant="muted"),
                         gap=4,
+                    ),
+                    Column(
+                        Text("Sign text", variant="label"),
+                        Text(self.blank(s["data"].get("sign_text", ""))),
+                        Text("Signed instead of the guide text.",
+                             variant="caption"),
+                        gap=4,
+                        visible=self.blank(s["data"].get("sign_text", ""))
+                        != "",
+                    ),
+                    Column(
+                        Text("Sensory note", variant="label"),
+                        Text(self.blank(s["data"].get("sensory_note", ""))),
+                        gap=4,
+                        visible=self.blank(s["data"].get("sensory_note", ""))
+                        != "",
+                    ),
+                    Column(
+                        Text("Touch note", variant="label"),
+                        Text(self.blank(s["data"].get("touch_note", ""))),
+                        gap=4,
+                        visible=self.blank(s["data"].get("touch_note", ""))
+                        != "",
+                    ),
+                    Column(
+                        Text("More for audio", variant="label"),
+                        Text(self.blank(s["data"].get("audio_more", ""))),
+                        gap=4,
+                        visible=self.blank(s["data"].get("audio_more", ""))
+                        != "",
                     ),
                     Text("Approved. Waiting for media to be generated.",
                          variant="caption",

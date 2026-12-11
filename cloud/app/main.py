@@ -66,6 +66,10 @@ class PublishedStop(BaseModel):
     markerId: int | None = None
     pictureSteps: list[str] | str | None = None
     audioDescription: str | None = Field(default="", max_length=10000)
+    signText: str | None = Field(default="", max_length=10000)
+    sensoryNote: str | None = Field(default="", max_length=2000)
+    touchNote: str | None = Field(default="", max_length=2000)
+    audioMore: str | None = Field(default="", max_length=10000)
     media: dict[Literal["sign", "audio", "picture"], Media] = Field(default_factory=dict)
 
     @field_validator("pictureSteps")
