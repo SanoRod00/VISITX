@@ -37,9 +37,9 @@ export function KnowBeforeScreen() {
   return (
     <Screen
       title="Know before you go"
-      subtitle="Here is what the visit looks like, step by step."
+      subtitle="The whole visit, step by step."
       footer={
-        <button className="button button-primary" onClick={() => navigate(-1)}>
+        <button className="button button-pill button-pill-light" onClick={() => navigate(-1)}>
           Back
         </button>
       }
@@ -47,10 +47,11 @@ export function KnowBeforeScreen() {
       {!info ? (
         <p className="lead">This venue hasn’t added this information yet.</p>
       ) : (
-        <div className="stack">
+        <div className="area-stack">
           <ol className="area-list">
             {info.areas.map((area, i) => (
               <li key={area.name} className="area-card">
+                {/* The plan asks for photo steps, so the photo stays even though the artboard leaves it out. */}
                 <img src={area.photo} alt="" className="area-photo" />
                 <h2 className="area-title">
                   <span className="step-number" aria-hidden="true">
