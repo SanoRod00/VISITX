@@ -123,6 +123,13 @@ What `PUT /studio/tours/:ref` sends per stop, and what `GET /tours/:code` return
 Visitor formats: `sign`, `audio`, `picture`, `captions`, `text`. Captions and text need no
 media file: they are built from `text` and `simpleText`.
 
+**Media for the demo is served from our own origin under `/media/`.** The Function writes
+media URLs as `https://<NGROK_DOMAIN>/media/<format>/<cache_hash>.<ext>` (its
+`MEDIA_BASE_URL` is `https://<NGROK_DOMAIN>/media`), and the same process that serves the
+visit site serves `/media/*` as static files. So the visit site's Content-Security-Policy
+needs no other host for media (`media-src 'self'; img-src 'self'`). The cloud only stores the
+URLs the Studio publishes; it never fetches or generates media.
+
 ## Cloud API
 
 All routes are under `/api/v1`. Bodies and answers are JSON. Every error is an RFC 9457
@@ -162,7 +169,7 @@ Auth kinds:
 
 | Method and path | Auth | Body | Answer |
 |---|---|---|---|
-| `PUT /studio/tours/:ref` | studio | `{"title", "joinCode", "signLanguage", "venue": {"ref", "name"}, "fingerprint", "stops": [published stop]}` | `200 {"ref", "joinCode", "stops": <count>, "fingerprint"}`; `409 join-code-taken` when another business holds the code; `422` with `detail` naming the first bad field |
+| `PUT /studio/tours/:ref` | studio | `{"title", "joinCode", "signLanguage", "venue": {"ref", "name"}, "fingerprint", "stops": [published stop]}` | `200 {"ref", "joinCode", "stops": <count>, "fingerprint", "unchanged"}`; `409 join-code-taken` when another business holds the code; `422` with `detail` naming the first bad field |
 | `DELETE /studio/tours/:ref` | studio | none | `204`; the tour disappears from the public routes |
 | `POST /studio/sessions` | studio | `{"ref", "tourRef"}` | `201 {"ref", "joinCode", "position": 1}`; ends any other live session of that tour; `404` if the tour is not published |
 | `POST /studio/sessions/:ref/cue` | studio | `{"position"}` | `200 {"position", "seq", "at"}`; broadcasts `cue`; `409 session-ended`; `422` if position is outside 1..stops |
@@ -175,9 +182,10 @@ Auth kinds:
 | `GET /studio/stats?limit=500` | studio | none | `200 {"events": [{"id", "type", "format", "tourRef", "stopRef", "createdAt"}]}`; leased 120 s |
 | `POST /studio/stats/ack` | studio | `{"ids": [...]}` | `200 {"deleted": n}` |
 
-- Publish sends only `ready` stops, with their media URLs read from `visitx-media`. The
-  Studio sends a tour again only when its fingerprint changed. A publish replaces the whole
-  public copy of that tour.
+- Publish sends only `ready` stops, with their media URLs read from `visitx-media`. A
+  publish replaces the whole public copy of that tour. `fingerprint` is a digest of the body
+  the Studio computed; when it equals the stored one the cloud answers `200` with
+  `"unchanged": true` and changes nothing.
 - Collecting: the Studio writes each collected item to its Workpeg table, skipping ids it
   already wrote (kept in the row), then acknowledges exactly those ids. A lost ack or an
   expired lease never writes a row twice.
