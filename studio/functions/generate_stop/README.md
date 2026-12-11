@@ -10,8 +10,7 @@ the stop `ready`.
 Use Workpeg's Function environment configuration for non-secret values:
 
 - `DRY_RUN=true` logs planned work and makes no HTTP or provider calls.
-- `SIGN_PROVIDER=mock|upload|signapse`. Signapse intentionally stops with a
-  clear error until its API documentation is supplied.
+- `SIGN_PROVIDER=mock|upload|signapse|signvrse`.
 - `SIGN_PROVIDER=upload` expects a `sign_url` value on the approved stop. The
   current `visitx-stops` schema does not include that column, so add it only
   with a separately approved Studio data/UI change before selecting `upload`.
@@ -22,6 +21,20 @@ Use Workpeg's Function environment configuration for non-secret values:
 Never commit API keys. A future external provider must read its credential
 from the Function environment or use `workpeg.vault` inside the Function.
 The Workpeg dashboard `WORKPEG_PK` is never valid for Tables API calls.
+
+`SIGN_PROVIDER=signapse` reads `SIGNAPSE_CLIENT_ID` and
+`SIGNAPSE_CLIENT_SECRET` only from the Function environment. It posts the
+documented multipart client-credentials request, caches the token until shortly
+before expiry, then posts the exact Signapse download request. The first real
+response from each endpoint logs only its status, redacted headers, and JSON
+keys. It never logs request bodies, tokens, client IDs, or client secrets.
+
+Signapse URL and job/poll responses are supported. Set
+`SIGNAPSE_POLL_URL_TEMPLATE` only if the provider supplies a job id without a
+polling URL; use `{job_id}` as its placeholder. Direct video bytes are
+detected, but the Function safely leaves the stop approved because it has no
+upload credential or mounted cloud-media volume; use the local demo script for
+that case. `signvrse` fails with `not enabled yet` until it is implemented.
 
 Workpeg CDN cannot store sign video or audio because it refuses `.mp4` and
 `.mp3`; its upload command also requires a publishing token that Functions do
@@ -63,3 +76,13 @@ C:\Users\mpano\AppData\Local\Python\pythoncore-3.14-64\Scripts\workpeg.exe funct
 For Docker, start Docker Desktop, then run `workpeg function build` and
 `workpeg function run --with docker` from this directory. The SDK test command
 does not use Docker, so Docker validation is a separate build/run step.
+
+## Generate local DEMO1 clips
+
+The project-level script calls Signapse once per stop in
+`docs/demo/demo-tour.json`, skips existing cache-key files, and saves only
+`cloud/media/<cache_key>.mp4`. It supports a no-network preview:
+
+```powershell
+C:\Users\mpano\AppData\Local\Python\pythoncore-3.14-64\python.exe scripts\make_demo_clips.py --dry-run
+```

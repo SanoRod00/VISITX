@@ -1,0 +1,264 @@
+"""Signapse HTTP client used by the VisitX Function and demo-clip script.
+
+Credentials are read only from process environment variables.  This module
+never logs a token, client secret, request body, or response body.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import socket
+import time
+from dataclasses import dataclass
+from email.generator import _make_boundary
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+TOKEN_URL = "https://token.api.production.signapsesolutions.com/token"
+GENERATE_URL = "https://ai.api.production.signapsesolutions.com/v2/generate"
+MAX_TEXT_LENGTH = 400
+REQUEST_TIMEOUT_SECONDS = 20
+POLL_TIMEOUT_SECONDS = 60
+
+_token_value = ""
+_token_expires_at = 0.0
+_diagnostic_logged: set[str] = set()
+
+
+class SignapseError(RuntimeError):
+    """Signapse did not supply a usable downloadable video URL."""
+
+
+@dataclass(frozen=True)
+class Response:
+    status: int
+    headers: dict[str, str]
+    body: bytes
+
+
+@dataclass(frozen=True)
+class Result:
+    url: str = ""
+    file_bytes: bytes = b""
+
+
+def _multipart(values: dict[str, str]) -> tuple[bytes, str]:
+    boundary = _make_boundary()
+    parts = []
+    for name, value in values.items():
+        parts.extend(
+            [
+                f"--{boundary}\r\n".encode("ascii"),
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("ascii"),
+                value.encode("utf-8"),
+                b"\r\n",
+            ]
+        )
+    parts.append(f"--{boundary}--\r\n".encode("ascii"))
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def _request(method: str, url: str, body: bytes | None, headers: dict[str, str]) -> Response:
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            return Response(response.status, dict(response.headers.items()), response.read())
+    except HTTPError as error:
+        return Response(error.code, dict(error.headers.items()), error.read())
+
+
+def _request_once_with_network_retry(
+    method: str, url: str, body: bytes | None, headers: dict[str, str]
+) -> Response:
+    for attempt in range(2):
+        try:
+            return _request(method, url, body, headers)
+        except (URLError, socket.timeout, TimeoutError) as error:
+            if attempt == 1:
+                raise SignapseError(f"Signapse network request failed: {error}") from error
+            logging.warning("Signapse network request failed; retrying once: %s", error)
+    raise SignapseError("Signapse request did not return a response.")
+
+
+def _json(response: Response) -> dict:
+    try:
+        value = json.loads(response.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise SignapseError("Signapse returned invalid JSON.") from error
+    if not isinstance(value, dict):
+        raise SignapseError("Signapse returned JSON that was not an object.")
+    return value
+
+
+def _safe_headers(headers: dict[str, str]) -> dict[str, str]:
+    secret_names = {"authorization", "set-cookie", "cookie", "x-api-key"}
+    return {
+        key: ("[redacted]" if key.lower() in secret_names else value)
+        for key, value in headers.items()
+    }
+
+
+def _log_response_once(label: str, response: Response, body: dict | None) -> None:
+    global _diagnostic_logged
+    if label in _diagnostic_logged:
+        return
+    _diagnostic_logged.add(label)
+    keys = sorted(body.keys()) if body is not None else []
+    logging.info(
+        "Signapse first response label=%s status=%s headers=%s json_keys=%s",
+        label,
+        response.status,
+        _safe_headers(response.headers),
+        keys,
+    )
+
+
+def _access_token() -> str:
+    global _token_expires_at, _token_value
+    if _token_value and time.monotonic() < _token_expires_at:
+        return _token_value
+    client_id = os.getenv("SIGNAPSE_CLIENT_ID", "")
+    client_secret = os.getenv("SIGNAPSE_CLIENT_SECRET", "")
+    if client_id == "" or client_secret == "":
+        raise SignapseError("SIGNAPSE_CLIENT_ID and SIGNAPSE_CLIENT_SECRET are required.")
+    body, content_type = _multipart(
+        {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "grant_type": "client_credentials",
+        }
+    )
+    response = _request_once_with_network_retry("POST", TOKEN_URL, body, {"Content-Type": content_type})
+    token_response = _json(response)
+    _log_response_once("token", response, token_response)
+    if response.status < 200 or response.status >= 300:
+        raise SignapseError(f"Signapse token request failed with status {response.status}.")
+    token = token_response.get("access_token", "")
+    if not isinstance(token, str) or token == "":
+        raise SignapseError("Signapse token response did not include access_token.")
+    expires_in = token_response.get("expires_in", 300)
+    if not isinstance(expires_in, int | float):
+        expires_in = 300
+    _token_value = token
+    _token_expires_at = time.monotonic() + max(1, float(expires_in) - 30)
+    return token
+
+
+def _find_url(value: object) -> str:
+    if isinstance(value, dict):
+        for key in ("download_url", "downloadUrl", "url", "href", "location"):
+            candidate = value.get(key)
+            if isinstance(candidate, str) and candidate.startswith(("https://", "http://")):
+                return candidate
+        for child in value.values():
+            found = _find_url(child)
+            if found:
+                return found
+    elif isinstance(value, list):
+        for child in value:
+            found = _find_url(child)
+            if found:
+                return found
+    return ""
+
+
+def _poll_url(value: dict) -> str:
+    direct = value.get("poll_url") or value.get("pollUrl") or value.get("status_url")
+    if isinstance(direct, str) and direct.startswith(("https://", "http://")):
+        return direct
+    job_id = value.get("job_id") or value.get("jobId") or value.get("id")
+    template = os.getenv("SIGNAPSE_POLL_URL_TEMPLATE", "")
+    if isinstance(job_id, str) and job_id and template:
+        return template.replace("{job_id}", job_id)
+    return ""
+
+
+def _is_pending(value: dict) -> bool:
+    status = value.get("status", value.get("state", ""))
+    return isinstance(status, str) and status.lower() in {"queued", "pending", "processing", "running"}
+
+
+def _is_failed(value: dict) -> bool:
+    status = value.get("status", value.get("state", ""))
+    return isinstance(status, str) and status.lower() in {"failed", "error", "cancelled", "canceled"}
+
+
+def _resolve_response(label: str, response: Response) -> Result | None:
+    content_type = response.headers.get("Content-Type", response.headers.get("content-type", "")).lower()
+    if response.status < 200 or response.status >= 300:
+        try:
+            _log_response_once(label, response, _json(response))
+        except SignapseError:
+            _log_response_once(label, response, None)
+        raise SignapseError(f"Signapse {label} request failed with status {response.status}.")
+    if "json" not in content_type:
+        _log_response_once(label, response, None)
+        return Result(file_bytes=response.body)
+    value = _json(response)
+    _log_response_once(label, response, value)
+    url = _find_url(value)
+    if url:
+        return Result(url=url)
+    if _is_failed(value):
+        raise SignapseError("Signapse generation reported a failed job.")
+    return None
+
+
+def generate(text: str) -> Result:
+    """Generate a Signapse video and return its URL or direct file bytes.
+
+    A pending job is polled only when the response includes a polling URL or
+    ``SIGNAPSE_POLL_URL_TEMPLATE`` is configured for its documented job id.
+    """
+    if len(text) > MAX_TEXT_LENGTH:
+        raise SignapseError(f"Signapse refuses text longer than {MAX_TEXT_LENGTH} characters.")
+    token = _access_token()
+    payload = {
+        "content": {"type": "text", "data": text},
+        "output": {"format": "mp4", "delivery": {"method": "download"}},
+    }
+    response = _request_once_with_network_retry(
+        "POST",
+        GENERATE_URL,
+        json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+        {"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    result = _resolve_response("generate", response)
+    if result is not None:
+        return result
+    initial = _json(response)
+    url = _poll_url(initial)
+    if not url:
+        raise SignapseError("Signapse returned a job id without a polling URL or configured template.")
+    deadline = time.monotonic() + POLL_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        poll = _request_once_with_network_retry(
+            "GET", url, None, {"Authorization": f"Bearer {token}"}
+        )
+        result = _resolve_response("poll", poll)
+        if result is not None:
+            return result
+        value = _json(poll)
+        if not _is_pending(value):
+            raise SignapseError("Signapse returned a job response without a download URL.")
+    raise SignapseError("Signapse generation timed out while polling the job.")
+
+
+def download(url: str) -> bytes:
+    """Download the temporary Signapse URL for the local demo-clip script."""
+    response = _request_once_with_network_retry("GET", url, None, {})
+    if response.status < 200 or response.status >= 300:
+        raise SignapseError(f"Signapse download failed with status {response.status}.")
+    return response.body
+
+
+def reset_for_tests() -> None:
+    """Reset process caches for recorded-response tests only."""
+    global _diagnostic_logged, _token_expires_at, _token_value
+    _diagnostic_logged = set()
+    _token_expires_at = 0.0
+    _token_value = ""

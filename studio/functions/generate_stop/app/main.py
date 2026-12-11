@@ -13,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from . import signapse
 
 API_BASE = "https://api.workpeg.com"
 MEDIA_TABLE_NAMESPACE = "visitx-media"
@@ -157,10 +158,17 @@ def sign_media(stop, language):
             raise GenerationError("SIGN_PROVIDER=upload needs a sign_url on the approved stop.")
         return {"format": "sign", "cache_hash": digest, "url": url, "bytes": 0}
     if provider == "signapse":
-        raise GenerationError(
-            "SIGN_PROVIDER=signapse is a stub until Signapse API documentation is supplied."
-        )
-    raise GenerationError("SIGN_PROVIDER must be mock, upload, or signapse.")
+        return {
+            "format": "sign",
+            "cache_hash": digest,
+            "url": f"{media_base_url()}/sign/{digest}.mp4",
+            "bytes": 0,
+            "provider": "signapse",
+            "content": text,
+        }
+    if provider == "signvrse":
+        raise GenerationError("SIGN_PROVIDER=signvrse is not enabled yet.")
+    raise GenerationError("SIGN_PROVIDER must be mock, upload, signapse, or signvrse.")
 
 
 def audio_media(stop, language):
@@ -194,6 +202,26 @@ def picture_media(stop, language):
 
 def planned_media(stop, language):
     return [sign_media(stop, language), audio_media(stop, language), picture_media(stop, language)]
+
+
+def materialize_media(media):
+    """Call an external provider only after cache lookup says it is needed."""
+    if media.get("provider") != "signapse":
+        return media
+    try:
+        result = signapse.generate(media["content"])
+    except signapse.SignapseError as error:
+        raise GenerationError(str(error)) from error
+    if result.url == "":
+        raise GenerationError(
+            "Signapse returned video bytes, but this Function has no media upload path; "
+            "configure Signapse URL delivery or generate the demo clip with scripts/make_demo_clips.py."
+        )
+    materialized = dict(media)
+    materialized["url"] = result.url
+    materialized.pop("provider", None)
+    materialized.pop("content", None)
+    return materialized
 
 
 def media_row(stop_ref, media, cached_asset=None):
@@ -285,7 +313,8 @@ def generate_stop(context, payload):
                 reused.append(item["format"])
                 logging.info("Reused attached %s cache %s", item["format"], item["cache_hash"])
             else:
-                api.add_media(media_table["uuid"], media_row(stop_ref, item, cached_asset))
+                materialized = materialize_media(item) if cached_asset is None else item
+                api.add_media(media_table["uuid"], media_row(stop_ref, materialized, cached_asset))
                 if cached_asset is None:
                     created.append(item["format"])
                     logging.info("Created %s media cache %s", item["format"], item["cache_hash"])
