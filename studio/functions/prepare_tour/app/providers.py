@@ -9,6 +9,10 @@ from urllib.request import Request, urlopen
 from .prompts import SYSTEM_PROMPT, user_prompt
 
 
+SIGN_TEXT_LIMIT = 149   # "under 150 characters"
+OPTIONAL_TEXT = ("sensoryNote", "touchNote", "audioMore")
+
+
 class ProviderError(RuntimeError):
     """A text provider did not produce valid accessible-stop JSON."""
 
@@ -44,12 +48,16 @@ def mock_stops(source_text):
                 "text": text,
                 "simpleText": simple,
                 "pictureSteps": [
-                    "Pause at the stop marker.",
+                    "Pause at this stop.",
                     "Look at the object or display in front of you.",
                     "Read or listen to the short description.",
                 ],
                 "audioDescription": "At stop %d, notice this display: %s"
                 % (index, _short_text(text, 220)),
+                "signText": _short_text(simple, SIGN_TEXT_LIMIT),
+                "sensoryNote": "[SENSORY NOTE: noise, light or crowds here]",
+                "touchNote": "[TOUCH NOTE: what may be touched here]",
+                "audioMore": "",
             }
         )
     return stops
@@ -69,6 +77,11 @@ def validate(payload):
         steps = stop.get("pictureSteps")
         if not isinstance(steps, list) or not 3 <= len(steps) <= 6 or any(not isinstance(step, str) or not step.strip() for step in steps):
             raise ProviderError("Every generated stop needs 3 to 6 picture steps.")
+        sign_text = stop.get("signText")
+        if not isinstance(sign_text, str) or not sign_text.strip() or len(sign_text.strip()) > SIGN_TEXT_LIMIT:
+            raise ProviderError("Every generated stop needs a signText under 150 characters.")
+        if any(not isinstance(stop.get(key, ""), str) for key in OPTIONAL_TEXT):
+            raise ProviderError("sensoryNote, touchNote and audioMore must be text.")
         normalised.append(
             {
                 "title": stop["title"].strip(),
@@ -76,6 +89,10 @@ def validate(payload):
                 "simpleText": stop["simpleText"].strip(),
                 "pictureSteps": [step.strip() for step in steps],
                 "audioDescription": stop["audioDescription"].strip(),
+                "signText": sign_text.strip(),
+                "sensoryNote": stop.get("sensoryNote", "").strip(),
+                "touchNote": stop.get("touchNote", "").strip(),
+                "audioMore": stop.get("audioMore", "").strip(),
             }
         )
     return normalised
@@ -98,7 +115,7 @@ def _openai(source_text):
         "https://api.openai.com/v1/chat/completions",
         {"Authorization": "Bearer " + key, "Content-Type": "application/json"},
         {
-            "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+            "model": os.getenv("OPENAI_MODEL", "") or "gpt-4o-mini",
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
@@ -120,7 +137,7 @@ def _anthropic(source_text):
         "https://api.anthropic.com/v1/messages",
         {"x-api-key": key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"},
         {
-            "model": os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest"),
+            "model": os.getenv("ANTHROPIC_MODEL", "") or "claude-haiku-5-5",
             "max_tokens": 3000,
             "system": SYSTEM_PROMPT,
             "messages": [{"role": "user", "content": user_prompt(source_text)}],

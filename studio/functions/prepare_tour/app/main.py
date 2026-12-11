@@ -14,6 +14,7 @@ API_BASE = "https://api.workpeg.com"
 STOPS_TABLE_NAMESPACE = "visitx-stops"
 TEST_TOKEN = "test-token"
 PAGE_SIZE = 100
+FALLBACK_WARNING = "AI unavailable, test stops used"
 
 
 class PreparationError(RuntimeError):
@@ -114,10 +115,13 @@ def stop_data(tour, generated, index):
         "title": generated["title"],
         "text": generated["text"],
         "simple_text": generated["simpleText"],
-        "marker_id": index,
         "status": "draft",
         "picture_steps": generated["pictureSteps"],
         "audio_description": generated["audioDescription"],
+        "sign_text": generated["signText"],
+        "sensory_note": generated["sensoryNote"],
+        "touch_note": generated["touchNote"],
+        "audio_more": generated["audioMore"],
     }
 
 
@@ -140,10 +144,15 @@ def prepare_tour(context, payload):
     offline = dry_run(context)
     try:
         generated, provider = generate(source_text)
+        # The AI failed twice and mock stops stand in: say so, never hide it.
+        warning = FALLBACK_WARNING if provider == "mock-fallback" else ""
+        if warning:
+            logging.warning("prepare_tour ref=%s: %s", tour_ref, warning)
         stops = [stop_data(payload, item, index) for index, item in enumerate(generated, start=1)]
         if offline:
             logging.warning("DRY_RUN prepare_tour ref=%s stops=%d provider=%s", tour_ref, len(stops), provider)
-            return {"dry_run": True, "status": "processing", "provider": provider, "planned_stops": stops}
+            return {"dry_run": True, "status": "processing", "provider": provider,
+                    "warning": warning, "planned_stops": stops}
 
         row_id = tour_row_id(context)
         tours_table = tour_table_uuid(context)
@@ -160,8 +169,11 @@ def prepare_tour(context, payload):
         review_tour = dict(payload)
         review_tour["status"] = "review"
         api.update_tour(tours_table, row_id, data=review_tour)
-        api.update_tour(tours_table, row_id, metadata=metadata_with(context, prepare_tour_input_hash=digest, prepare_tour_error=""))
-        return {"status": "review", "provider": provider, "created": created, "reused": len(stops) - len(created)}
+        api.update_tour(tours_table, row_id, metadata=metadata_with(
+            context, prepare_tour_input_hash=digest, prepare_tour_error="",
+            prepare_tour_warning=warning))
+        return {"status": "review", "provider": provider, "warning": warning,
+                "created": created, "reused": len(stops) - len(created)}
     except Exception as error:
         message = str(error)
         logging.exception("Tour preparation failed for %s", tour_ref)
