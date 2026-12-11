@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { Camera, MapPin, Pause, Play } from 'lucide-react';
 import { speak, stopSpeaking } from '../../components/speak';
 import { describePhoto, startMarkerGuide } from '../../engine';
 import { useAnnounce } from '../../state/announcer';
@@ -7,8 +8,13 @@ import { useTour } from '../../state/tour';
 import type { Stop } from '../../types';
 import { useStopMedia } from './useStopMedia';
 
+// Bar heights from TourAudio.dc.html. Decoration only, and it never moves.
+const WAVE = [14, 26, 40, 22, 48, 30, 56, 36, 24, 44, 28, 18, 38, 26, 46, 20, 30, 14, 24, 10];
+
+type Props = { stop: Stop; meta: ReactNode; upNext: ReactNode };
+
 // Voice first and linear: one big control, then the same words as text for the screen reader.
-export function AudioView({ stop }: { stop: Stop }) {
+export function AudioView({ stop, meta, upNext }: Props) {
   const { calm } = useSettings();
   const { goTo } = useTour();
   const announce = useAnnounce();
@@ -86,40 +92,61 @@ export function AudioView({ stop }: { stop: Stop }) {
   };
 
   return (
-    <div className="stack audio-view">
-      <h2 className="stop-title">{stop.title}</h2>
-      {url && <audio ref={audioRef} src={url} onEnded={() => setPlaying(false)} preload="auto" />}
-      <button
-        className="button play-button"
-        onClick={playing ? pause : play}
-        aria-label={playing ? `Pause ${stop.title}` : `Play ${stop.title}`}
-      >
-        <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
-        <span>{playing ? 'Pause' : 'Play'}</span>
-      </button>
-      <p className="audio-text">{stop.text}</p>
-
-      <div className="tool-row">
-        <button className="button button-secondary" onClick={toggleGuide} aria-pressed={guiding}>
-          {guiding ? 'Stop finding' : 'Find exhibit'}
+    <>
+      <section className="tour-media tour-media-audio" aria-label="Audio">
+        {url && <audio ref={audioRef} src={url} onEnded={() => setPlaying(false)} preload="auto" />}
+        <button
+          className="tour-play"
+          onClick={playing ? pause : play}
+          aria-label={playing ? `Pause ${stop.title}` : `Play ${stop.title}`}
+        >
+          {playing ? (
+            <Pause aria-hidden="true" size={40} fill="currentColor" strokeWidth={0} />
+          ) : (
+            <Play aria-hidden="true" size={40} fill="currentColor" strokeWidth={0} />
+          )}
         </button>
-        <label className="button button-secondary file-button">
-          {describing ? 'Describing…' : 'Describe what’s in front of me'}
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="visually-hidden"
-            onChange={onPhoto}
-            disabled={describing}
-          />
-        </label>
+        <div className="tour-wave" aria-hidden="true">
+          {WAVE.map((h, i) => (
+            <span key={i} className={i >= 11 ? 'is-later' : undefined} style={{ height: h }} />
+          ))}
+        </div>
+        <p className="tour-play-state">{playing ? 'Playing' : 'Paused'}</p>
+      </section>
+
+      <section className="tour-card" aria-label="This stop">
+        {meta}
+        <h2>{stop.title}</h2>
+        <p>{stop.text}</p>
+        {upNext}
+      </section>
+
+      <div className="tour-tools">
+        <div className="tour-tool-row">
+          <button className="tour-tool" onClick={toggleGuide} aria-pressed={guiding}>
+            <MapPin aria-hidden="true" size={18} strokeWidth={2.2} />
+            {guiding ? 'Stop finding' : 'Find exhibit'}
+          </button>
+          <label className="tour-tool">
+            <Camera aria-hidden="true" size={18} strokeWidth={2.2} />
+            {describing ? 'Describing…' : 'Describe'}
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="visually-hidden"
+              aria-label="Describe what’s in front of me"
+              onChange={onPhoto}
+              disabled={describing}
+            />
+          </label>
+        </div>
+        {description && (
+          <p className="tour-description" aria-live="polite">
+            {description}
+          </p>
+        )}
       </div>
-      {description && (
-        <p className="description" aria-live="polite">
-          {description}
-        </p>
-      )}
-    </div>
+    </>
   );
 }
