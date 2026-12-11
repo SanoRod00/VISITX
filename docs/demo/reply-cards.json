@@ -1,0 +1,10 @@
+[
+  { "id": "yes", "label": "Yes", "spokenText": "Yes.", "pictogramKeyword": "yes" },
+  { "id": "no", "label": "No", "spokenText": "No.", "pictogramKeyword": "no" },
+  { "id": "repeat", "label": "Please repeat", "spokenText": "Please repeat that.", "pictogramKeyword": "repeat" },
+  { "id": "write", "label": "Please write it down", "spokenText": "Please write it down for me.", "pictogramKeyword": "write" },
+  { "id": "need-break", "label": "I need a break", "spokenText": "I need a break, please.", "pictogramKeyword": "rest" },
+  { "id": "toilet", "label": "Where is the toilet?", "spokenText": "Where is the toilet?", "pictogramKeyword": "toilet" },
+  { "id": "question", "label": "I have a question", "spokenText": "I have a question.", "pictogramKeyword": "question" },
+  { "id": "help", "label": "I need help", "spokenText": "I need help, please.", "pictogramKeyword": "help" }
+]

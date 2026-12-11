@@ -16,6 +16,7 @@ from pages.home import HomePage
 from pages.customers import CustomersPage
 from pages.customer import CustomerPage
 from pages.not_found import NotFoundPage
+from pages.setup import SetupPage
 
 
 class Landing(App):
@@ -73,6 +74,7 @@ class Main(Router):
             Route("/", HomePage),
             Route("/customers", CustomersPage),
             Route("/customers/[customer_id]", CustomerPage),
+            Route("/setup", SetupPage),
         ]),
     ]
     not_found = NotFoundPage

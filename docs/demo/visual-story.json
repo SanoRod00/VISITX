@@ -1,0 +1,66 @@
+{
+  "title": "Know before you go",
+  "venue": "Kigali Heritage Museum",
+  "tour": "Museum highlights",
+  "checks": [
+    "CHECK: noise, light and crowd levels are estimates. Visit at the demo time and confirm each one.",
+    "CHECK: confirm the museum has a quiet corner, where it is, and that it has seats.",
+    "CHECK: confirm where tickets are bought or checked, and where the group meets the guide."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Arrive at the museum",
+      "whatHappens": "You walk to the main door of the museum. A staff member may say hello. You can stop and wait outside if you need a moment.",
+      "noise": "medium",
+      "light": "bright",
+      "crowd": "some",
+      "tip": "You can wear headphones or ear defenders at any time."
+    },
+    {
+      "step": 2,
+      "title": "Get your ticket",
+      "whatHappens": "You go to the ticket desk. A person checks your ticket or gives you one. You type a short code into your phone, and your phone joins the tour.",
+      "noise": "medium",
+      "light": "normal",
+      "crowd": "some",
+      "tip": "If you do not want to talk, you can show your phone or a written note."
+    },
+    {
+      "step": 3,
+      "title": "Meet your guide",
+      "whatHappens": "The guide says their name and explains the visit. The group stands together. Your phone shows the first stop.",
+      "noise": "quiet",
+      "light": "normal",
+      "crowd": "some",
+      "tip": "You can choose how your phone shows the tour: sign language video, audio, pictures, large captions, or plain text."
+    },
+    {
+      "step": 4,
+      "title": "Look at the exhibits",
+      "whatHappens": "The group walks to a royal drum, then an old map, then a stop about safety and exits. At each stop the guide talks for a short time. Your phone changes to the next stop by itself.",
+      "noise": "medium",
+      "light": "normal",
+      "crowd": "some",
+      "tip": "Use the cards on your phone to say I need a break or Please repeat. You do not need to speak."
+    },
+    {
+      "step": 5,
+      "title": "Rest in the quiet corner",
+      "whatHappens": "There is a quiet corner with seats. You can go there at any time. You can come back to the group when you are ready.",
+      "noise": "quiet",
+      "light": "dim",
+      "crowd": "few",
+      "tip": "Your phone keeps following the tour, so you will not miss anything."
+    },
+    {
+      "step": 6,
+      "title": "Leave the museum",
+      "whatHappens": "The visit ends. The guide says goodbye. You walk back to the main door and go outside.",
+      "noise": "medium",
+      "light": "bright",
+      "crowd": "some",
+      "tip": "It is okay to leave early. Tell the guide or tap the I need a break card."
+    }
+  ]
+}
