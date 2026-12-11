@@ -23,12 +23,19 @@ from app import signapse  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="List planned clips without calling Signapse.")
+    parser.add_argument("--only", type=int, metavar="N", help="Generate only the stop at position N.")
     args = parser.parse_args()
     demo = json.loads((ROOT / "docs" / "demo" / "demo-tour.json").read_text(encoding="utf-8"))
     output = ROOT / "cloud" / "media"
     output.mkdir(parents=True, exist_ok=True)
     language = demo.get("signLanguage", "asl")
-    for stop in demo["stops"]:
+    stops = demo["stops"]
+    if args.only is not None:
+        stops = [stop for stop in stops if stop["position"] == args.only]
+        if not stops:
+            positions = ", ".join(str(stop["position"]) for stop in demo["stops"])
+            parser.error(f"--only {args.only}: no stop at that position (positions: {positions})")
+    for stop in stops:
         text = stop["text"]
         digest = cache_key("sign", language, "sign:signapse", text)
         target = output / f"{digest}.mp4"
