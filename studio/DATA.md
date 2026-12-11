@@ -24,18 +24,18 @@ row's `ref` in the column named in SPEC.md (`venue_id`, `tour_id`, `stop_id`,
 | `visitx-stops` | `ref`*, `tour_id`*, `position`* (number), `title`*, `text`*, `simple_text`, `marker_id` (number), `status`* (draft, approved, ready), `picture_steps` (list of text), `audio_description` |
 | `visitx-media` | `ref`*, `stop_id`*, `format`* (sign, audio, picture, captions, text), `url`*, `cache_hash`*, `bytes` (number), `created_at` (datetime) |
 | `visitx-sessions` | `ref`*, `tour_id`*, `guide_token`* (never the raw token: `pending`, or `sha256:<hex>` written by whatever mints it), `current_position` (number), `status`* (live, ended), `started_at` (datetime) |
-| `visitx-replies` | `session_id`*, `visitor_id`*, `card_id`, `text`, `created_at` (datetime) |
+| `visitx-replies` | `ref` (the cloud's reply id), `session_id`*, `visitor_id`*, `card_id`, `text`, `created_at` (datetime) |
 | `visitx-stat-events` | `type`*, `venue_id`, `tour_id`, `format`, `stop_id`, `created_at` (datetime) |
 
 The `status` and `format` columns use the `mutable_select` type and store the
-lowercase value. `replies` and `stat_events` use the Workpeg row `id` instead of a `ref`.
+lowercase value. `stat_events` uses the Workpeg row `id` instead of a `ref`. The replies `ref` is not required, because rows written before it was added have none; Setup adds the column to an older replies table.
 
 ## How this differs from SPEC.md
 
 - `stops` also has `picture_steps` and `audio_description`, taken from
   `docs/demo/demo-tour.json`. SPEC.md's SQL does not have these columns yet.
-- `replies` is not in SPEC.md's SQL. Its fields come from
-  `POST /api/sessions/:id/replies`.
+- `replies` rows are collected from the cloud (`GET /api/v1/studio/replies`); their fields
+  come from `POST /api/v1/tours/:code/live/replies`.
 - Workpeg has no default values or unique constraints. The seed writes
   `sign_language` and `status` explicitly, and `join_code` uniqueness must be
   checked in code.

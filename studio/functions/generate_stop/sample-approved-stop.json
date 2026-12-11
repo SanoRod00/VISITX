@@ -1,0 +1,17 @@
+{
+  "ref": "museum-highlights-1",
+  "tour_id": "museum-highlights",
+  "position": 1,
+  "title": "Welcome and how the visit works",
+  "text": "Welcome to the Kigali Heritage Museum. I will show you four stops. Your phone will change when we move to the next stop.",
+  "simple_text": "Welcome to the museum. Your phone shows each stop.",
+  "marker_id": 1,
+  "status": "approved",
+  "picture_steps": [
+    "Meet your guide",
+    "Look at your phone",
+    "Walk to next stop"
+  ],
+  "audio_description": "You are in the entrance hall of the museum, with the guide standing in front of the group.",
+  "sign_language": "asl"
+}

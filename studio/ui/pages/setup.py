@@ -56,6 +56,7 @@ class SetupPage(App):
     t_replies = State("")
     t_stat_events = State("")
     missing = State([])        # labels of the tables not found here
+    replies_need_ref = State(False)  # visitx-replies made before its ref column
     demo_loaded = State(False)
     demo_venues = State(0)     # rows with the demo venue ref (1 when right)
     demo_tours = State(0)      # tours with join code DEMO1 (1 when right)
@@ -97,6 +98,12 @@ class SetupPage(App):
         self.t_sessions = found[0]["uuid"] if len(found) > 0 else ""
         found = await workpeg.get_tables(REPLIES)
         self.t_replies = found[0]["uuid"] if len(found) > 0 else ""
+        self.replies_need_ref = False
+        if self.t_replies != "":
+            got = await workpeg.get_table(self.t_replies)
+            columns = got.get("columns", [])
+            self.replies_need_ref = not any(
+                c.get("id", "") == "ref" for c in (columns or []))
         found = await workpeg.get_tables(STAT_EVENTS)
         self.t_stat_events = found[0]["uuid"] if len(found) > 0 else ""
         pairs = [
@@ -317,6 +324,10 @@ class SetupPage(App):
             "alias": REPLIES,
             "permission": PERMISSION,
             "columns": [
+                {"id": "ref", "name": "VisitX id", "type": "text",
+                 "position": 500,
+                 "description": "The cloud's reply id. The collector "
+                                "skips ids already written."},
                 {"id": "session_id", "name": "Session", "type": "text",
                  "position": 1000, "required": True},
                 {"id": "visitor_id", "name": "Visitor", "type": "text",
@@ -333,6 +344,26 @@ class SetupPage(App):
             ],
         })
         self.t_replies = made["uuid"]
+
+    async def add_reply_ref(self):
+        """Give a visitx-replies table made before the ref column that
+        column, once. Additive only: every other column is sent back as
+        the server holds it, so nothing in the table changes. (The same
+        approach as Formnow's ensure_link_column; Formnow is MIT licensed,
+        Copyright (c) 2026 Workpeg.) Not required: older rows have no ref."""
+        got = await workpeg.get_table(self.t_replies)
+        columns = got.get("columns", [])
+        if columns is None:
+            columns = []
+        if any(c.get("id", "") == "ref" for c in columns):
+            self.replies_need_ref = False
+            return
+        await workpeg.update_table(self.t_replies, {"columns": columns + [{
+            "id": "ref", "name": "VisitX id", "type": "text",
+            "position": 500,
+            "description": "The cloud's reply id. The collector skips ids "
+                           "already written."}]})
+        self.replies_need_ref = False
 
     async def create_stat_events(self):
         made = await workpeg.create_table({
@@ -472,6 +503,9 @@ class SetupPage(App):
             await self.find_tables()       # someone may have set up already
             self.step = "creating tables"
             await self.create_missing()
+            if self.replies_need_ref:
+                self.step = "adding the ref column to replies"
+                await self.add_reply_ref()
             self.step = "checking the demo"
             await self.find_demo()
             if not self.demo_loaded:
@@ -536,6 +570,9 @@ class SetupPage(App):
                     Text("Missing here, or you do not have access: "
                          + ", ".join(self.missing),
                          variant="muted", visible=len(self.missing) > 0),
+                    Text(f"{REPLIES} needs its new VisitX id column. Press "
+                         "Set up to add it; no row changes.",
+                         variant="muted", visible=self.replies_need_ref),
                     Row(
                         Expanded(Text("Demo tour DEMO1", weight="semibold")),
                         self.demo_tag(),
@@ -554,7 +591,9 @@ class SetupPage(App):
             )
 
     def tables_tag(self):
-        if len(self.missing) == 0:
+        if len(self.missing) == 0 and self.replies_need_ref:
+            return Tag("1 needs an update", tone="warning", dot=True)
+        elif len(self.missing) == 0:
             return Tag("All 7 ready", tone="success", dot=True)
         else:
             return Tag(f"{len(self.missing)} missing", tone="warning", dot=True)

@@ -1,0 +1,6 @@
+{
+  "namespace": "visitx",
+  "function": {
+    "entrypoint": "app.main:main"
+  }
+}
