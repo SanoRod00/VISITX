@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import mimetypes
 import re
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -13,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 import segno
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -451,4 +452,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     application.mount("/media", StaticFiles(directory=settings.media_path), name="media")
+
+    # ---- the visit site ---------------------------------------------------
+    # The built visit/dist at /, so /join/DEMO1 and the API share one origin.
+    # A path that is a file in dist is that file; any other path is the
+    # app's index.html (the SPA fallback), except under /api/ and /media/,
+    # which stay 404 problems.
+    mimetypes.add_type("text/javascript", ".js")        # Windows may say text/plain
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+    @application.get("/{path:path}", include_in_schema=False)
+    async def visit_site(path: str) -> Response:
+        if path == "api" or path.startswith("api/") or path.startswith("media/"):
+            return problem(404, "not-found")
+        dist = settings.visit_dist
+        if dist is None or not (dist / "index.html").is_file():
+            return problem(404, "visit-not-built", detail="Run npm run build in visit/.")
+        root = dist.resolve()
+        target = (root / path).resolve()
+        inside = target == root or root in target.parents
+        if path and inside and target.is_file():
+            # Vite hashes the names in assets/; the rest may change any build.
+            cache = ("public, max-age=31536000, immutable" if path.startswith("assets/")
+                     else "no-cache")
+            return FileResponse(target, headers={"Cache-Control": cache})
+        if "." in path.rsplit("/", 1)[-1]:
+            return problem(404, "not-found")            # a missing file, not a page
+        return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
+
     return application

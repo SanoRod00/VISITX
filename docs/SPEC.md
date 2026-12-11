@@ -315,7 +315,11 @@ text), shows `sensory_note` and `touch_note`, and its reply cards add a `visitx-
 - Local: `cloud/dev.ps1` serves `https://localhost:8787` with a mkcert certificate in
   `cloud/certs/` (gitignored), because the dev Studio page is https. `store.cloud_api` is
   `https://localhost:8787/api/v1` until the ngrok domain is set.
-- Development: one FastAPI process serves `/api/v1/*` and the built `visit/dist` at `/`, so
+- Development: one FastAPI process serves `/api/v1/*`, `/media/*` and the built `visit/dist` at
+  `/` (`VISIT_DIST`, default `../visit/dist`). A path that is not a file there gets `index.html`
+  (the SPA fallback, `no-cache`), except under `/api/` and `/media/`, which answer `404`
+  problems; a missing file with an extension is a `404` too. `assets/*` is cached for a year,
+  everything else `no-cache`. Before `visit/dist` is built, `/` answers `404 visit-not-built`. So
   phones use one origin. It is reached through ngrok on a reserved static domain
   (`https://<NGROK_DOMAIN>`), because the sign-in redirect URI must match exactly.
 - Production: one server with Docker Compose and Caddy (TLS), `/api/*` to the cloud, the rest

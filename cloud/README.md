@@ -20,7 +20,10 @@ The Studio page is https, so the cloud serves https too: `dev.ps1 cert` runs
 http server.
 
 Set a unique `VISITX_SECRET` in `.env`; it is required even for local runs.
-The service serves generated demo media from `/media/` using `cloud/media/`.
+The service serves generated demo media from `/media/` using `cloud/media/`, and the built
+visit site at `/` (run `npm run build` in `visit/` first; `VISIT_DIST` points elsewhere).
+Any path that is not a file in `visit/dist`, `/api/` or `/media/` gets `index.html`, so
+`https://localhost:8787/join/DEMO1` opens the visit app.
 
 The former Node files remain temporarily as an unmodified fallback during the
 Python migration and are not used by the FastAPI command above.

@@ -44,6 +44,9 @@ class Settings:
     workpeg_redirect_uri: str
     debug: bool
     dev_sign_in: bool
+    # The built visit site, served at / (docs/SPEC.md, Hosting). None: not
+    # served.
+    visit_dist: Path | None = None
 
     @classmethod
     def from_environment(cls, environment: dict[str, str] | None = None) -> "Settings":
@@ -83,4 +86,5 @@ class Settings:
             workpeg_redirect_uri=env.get("WORKPEG_REDIRECT_URI", ""),
             debug=debug,
             dev_sign_in=dev_sign_in,
+            visit_dist=Path(env.get("VISIT_DIST", "") or root.parent / "visit" / "dist"),
         )
