@@ -9,32 +9,33 @@ class HomePage(App):
         store.page_title = "Home"
         set_title("Home")
 
-    def open_customers(self):
-        navigate(biz_url("/customers"))
+    def open_tours(self):
+        navigate(biz_url("/tours"))
 
     def build(self):
         return Padding(
             Column(
                 Column(
                     Text(f"Welcome to {store.business}", variant="heading"),
-                    Text("Keep track of the people you sell to.",
-                         variant="muted"),
+                    Text("Prepare each tour once. Every visitor gets it in "
+                         "the format they choose.", variant="muted"),
                     gap=4,
                 ),
                 Container(
                     Row(
-                        Icon("users", size=24),
+                        Icon("map-2", size=24),
                         Expanded(
                             Column(
-                                Text("Customers", weight="semibold"),
-                                Text("Leads, active accounts and churn.",
+                                Text("Tours", weight="semibold"),
+                                Text("Review and approve each stop before "
+                                     "visitors see it.",
                                      variant="caption"),
                                 gap=4,
                             ),
                         ),
                         Button("Open", variant="outline-gray",
                                icon="arrow-right", icon_position="right",
-                               on_click=self.open_customers),
+                               on_click=self.open_tours),
                         align="center", gap=16,
                     ),
                     variant="card", padding=24,

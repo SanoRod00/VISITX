@@ -14,8 +14,9 @@ class AppShell(Shell):
     def build(self):
         return Scaffold(
             NavSection(
-                "Sales",
-                NavItem("Customers", biz_url("/customers"), icon="users"),
+                "VisitX",
+                NavItem("Tours", biz_url("/tours"), icon="map-2"),
+                NavItem("Setup", biz_url("/setup"), icon="database-cog"),
             ),
             fixed=NavFixed(NavItem("Home", biz_url("/"), icon="home")),
             top_nav=Text(store.page_title, weight="semibold"),

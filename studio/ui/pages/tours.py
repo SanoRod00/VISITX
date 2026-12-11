@@ -1,0 +1,157 @@
+"""The tours list: every VisitX tour in this business, with its venue, join
+code and how many of its stops are ready. Each row opens the tour's stop
+review. Tables are created on the Setup page, never here."""
+from workpeg.ui import (
+    App, State, Padding, Column, Row, Spacer, Text, Button, Table,
+    TableHeader, TableRow, TableCell, biz_url, navigate, on_table_change,
+    set_title, store, workpeg,
+)
+
+from components import EmptyState, ErrorState, LoadingState, PageHeader
+
+# Table labels, as in pages/setup.py (the compiler does not read constants
+# imported from another module).
+VENUES = "visitx-venues"
+TOURS = "visitx-tours"
+STOPS = "visitx-stops"
+ROW_WINDOW = 500
+
+
+class ToursPage(App):
+    t_venues = State("")
+    t_tours = State("")
+    t_stops = State("")
+    tours = State([])          # [{ref, title, venue, code, stops, ready}]
+    full = State(False)        # a read came back full: there may be more
+    loading = State(True)
+    needs_setup = State(False)
+    error = State("")
+
+    async def on_mount(self):
+        store.page_title = "Tours"
+        set_title("Tours")
+        on_table_change(self.changed)      # register BEFORE the first await
+        await self.load()
+
+    async def changed(self, event):
+        await self.load()                  # whatever the kind, fetch again
+
+    async def find_tables(self):
+        found = await workpeg.get_tables(VENUES)
+        self.t_venues = found[0]["uuid"] if len(found) > 0 else ""
+        found = await workpeg.get_tables(TOURS)
+        self.t_tours = found[0]["uuid"] if len(found) > 0 else ""
+        found = await workpeg.get_tables(STOPS)
+        self.t_stops = found[0]["uuid"] if len(found) > 0 else ""
+        self.needs_setup = (self.t_venues == "" or self.t_tours == ""
+                            or self.t_stops == "")
+
+    async def load(self):
+        try:
+            await self.find_tables()
+            if not self.needs_setup:
+                venues = await workpeg.get_rows(self.t_venues,
+                                                limit=ROW_WINDOW)
+                tours = await workpeg.get_rows(self.t_tours,
+                                               limit=ROW_WINDOW)
+                stops = await workpeg.get_rows(self.t_stops,
+                                               limit=ROW_WINDOW)
+                self.full = (len(tours) == ROW_WINDOW
+                             or len(stops) == ROW_WINDOW)
+                self.tours = [{
+                    "ref": t["data"]["ref"],
+                    "title": t["data"]["title"],
+                    "code": t["data"]["join_code"],
+                    "venue": next((v["data"]["name"] for v in venues
+                                   if v["data"]["ref"]
+                                   == t["data"]["venue_id"]), ""),
+                    "stops": len([s for s in stops
+                                  if s["data"]["tour_id"]
+                                  == t["data"]["ref"]]),
+                    "ready": len([s for s in stops
+                                  if s["data"]["tour_id"] == t["data"]["ref"]
+                                  and s["data"]["status"] == "ready"]),
+                } for t in tours]
+            self.error = ""
+        except Exception as e:
+            self.error = e.message
+        self.loading = False
+
+    async def retry(self):
+        self.loading = True
+        await self.load()
+
+    def open_setup(self):
+        navigate(biz_url("/setup"))
+
+    def open_stops(self, ref):
+        navigate(biz_url(f"/tours/{ref}/stops"))
+
+    def build(self):
+        return Padding(
+            Column(
+                PageHeader("Tours",
+                           "Open a tour to review and approve its stops.",
+                           Spacer()),
+                self.body(),
+                gap=24,
+            ),
+            all=24,
+        )
+
+    def body(self):
+        if self.loading:
+            return LoadingState("Loading tours...")
+        elif self.error != "":
+            return ErrorState(
+                self.error,
+                Button("Try again", variant="outline-gray", icon="refresh",
+                       on_click=self.retry),
+            )
+        elif self.needs_setup:
+            return EmptyState(
+                "database-cog", "VisitX is not set up here yet",
+                "The tables are missing in this business, or you cannot "
+                "see them.",
+                Button("Go to Setup", on_click=self.open_setup),
+            )
+        elif len(self.tours) == 0:
+            return EmptyState(
+                "map-2", "No tours yet",
+                "Load the demo tour on the Setup page to start.",
+                Button("Go to Setup", on_click=self.open_setup),
+            )
+        else:
+            return Table(
+                TableHeader(
+                    TableCell(title="Tour"),
+                    TableCell(title="Venue"),
+                    TableCell(title="Join code"),
+                    TableCell(title="Stops ready"),
+                    TableCell(title=""),
+                ),
+                *[TableRow(
+                    TableCell(Text(t["title"], weight="medium")),
+                    TableCell(Text(t["venue"], variant="muted")),
+                    TableCell(Text(t["code"], variant="code")),
+                    TableCell(Text(f"{t['ready']} of {t['stops']}")),
+                    TableCell(
+                        Button("Review stops", variant="outline-gray",
+                               size="sm", icon="chevron-right",
+                               icon_position="right",
+                               on_click=lambda: self.open_stops(t["ref"])),
+                        align="end",
+                    ),
+                ) for t in self.tours],
+                footer=self.footer(),
+            )
+
+    def footer(self):
+        if self.full:
+            return Row(
+                Text(f"Showing the first {len(self.tours)} tours; some "
+                     "counts may be incomplete.", variant="caption"),
+                align="center",
+            )
+        else:
+            return Text(f"{len(self.tours)} tours", variant="caption")

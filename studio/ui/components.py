@@ -90,8 +90,8 @@ class ErrorState(Component):
         )
 
 
-class StatusTag(Component):
-    """A customer's status as a labelled, toned Tag.
+class StopStatusTag(Component):
+    """A stop's status as a labelled, toned Tag: Draft, Approved or Ready.
 
     Tag(tone=) takes a literal, so each status is its own branch.
     """
@@ -100,9 +100,9 @@ class StatusTag(Component):
         self.status = status
 
     def build(self):
-        if self.status == "active":
-            return Tag("Active", tone="success", dot=True)
-        elif self.status == "churned":
-            return Tag("Churned", tone="neutral", dot=True)
+        if self.status == "ready":
+            return Tag("Ready", tone="success", dot=True)
+        elif self.status == "approved":
+            return Tag("Approved", tone="info", dot=True)
         else:
-            return Tag("Lead", tone="info", dot=True)
+            return Tag("Draft", tone="neutral", dot=True)
