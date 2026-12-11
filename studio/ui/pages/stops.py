@@ -1,0 +1,384 @@
+"""Stop review for one tour (/tours/[ref]/stops).
+
+Lists the tour's stops in order. Each stop can be edited in place (title,
+guide text, simple text), approved, or, when it is stuck in Approved, sent
+for generation again. Approving is a row save: the stops table's post-save
+hook (the VisitX Function, owned by studio/functions/) is what starts media
+generation. "Retry generation" saves the row again, unchanged, so the hook
+runs again.
+"""
+from workpeg.ui import (
+    App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
+    Button, Input, TextInput, TextArea, biz_url, navigate, on_table_change,
+    route, set_title, store, toast, workpeg,
+)
+
+from components import (
+    EmptyState, ErrorState, LoadingState, PageHeader, StopStatusTag,
+)
+
+# Table labels, as in pages/setup.py.
+TOURS = "visitx-tours"
+STOPS = "visitx-stops"
+ROW_WINDOW = 500
+
+
+class StopsPage(App):
+    tour_ref = State("")
+    tour_title = State("")
+    t_tours = State("")
+    t_stops = State("")
+    stops = State([])          # this tour's stop rows, in stop order
+    drafts = State(0)
+    ready = State(0)
+    loading = State(True)
+    needs_setup = State(False)
+    no_tour = State(False)
+    error = State("")
+    busy_id = State(0)         # the row being written, 0 when none
+    approving_all = State(False)
+    editing = State(0)         # the row being edited, 0 when none
+    edit_title = State("")
+    edit_text = State("")
+    edit_simple = State("")
+
+    async def on_mount(self):
+        self.tour_ref = route.ref           # capture BEFORE the first await
+        store.page_title = "Stops"
+        set_title("Stops")
+        on_table_change(self.changed)      # register BEFORE the first await
+        await self.load()
+
+    async def changed(self, event):
+        # Only the tours and stops tables matter here; "resync" and the
+        # table list come with table "" and always reload.
+        if (event["table"] == "" or event["table"] == self.t_stops
+                or event["table"] == self.t_tours):
+            await self.load()
+
+    async def find_tables(self):
+        found = await workpeg.get_tables(TOURS)
+        self.t_tours = found[0]["uuid"] if len(found) > 0 else ""
+        found = await workpeg.get_tables(STOPS)
+        self.t_stops = found[0]["uuid"] if len(found) > 0 else ""
+        self.needs_setup = self.t_tours == "" or self.t_stops == ""
+
+    async def load(self):
+        try:
+            await self.find_tables()
+            if not self.needs_setup:
+                tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+                tour = next((t for t in tours
+                             if t["data"]["ref"] == self.tour_ref), None)
+                self.no_tour = tour is None
+                self.tour_title = (tour["data"]["title"]
+                                   if tour is not None else "")
+                if tour is not None:
+                    store.page_title = self.tour_title
+                    set_title(f"{self.tour_title}: stops")
+                rows = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+                mine = [s for s in rows
+                        if s["data"]["tour_id"] == self.tour_ref]
+                # Stop order is the position column, not the row order.
+                order = sorted([s["data"]["position"] for s in mine])
+                self.stops = [next((s for s in mine
+                                    if s["data"]["position"] == p), None)
+                              for p in order]
+                self.drafts = len([s for s in mine
+                                   if s["data"]["status"] == "draft"])
+                self.ready = len([s for s in mine
+                                  if s["data"]["status"] == "ready"])
+            self.error = ""
+        except Exception as e:
+            self.error = e.message
+        self.loading = False
+
+    async def retry(self):
+        self.loading = True
+        await self.load()
+
+    def stop_data(self, d, title, text, simple, status):
+        """Every column of a stop row: update_row replaces data whole."""
+        return {
+            "ref": d["ref"],
+            "tour_id": d["tour_id"],
+            "position": d["position"],
+            "title": title,
+            "text": text,
+            "simple_text": simple,
+            "marker_id": d.get("marker_id", None),
+            "status": status,
+            "picture_steps": d.get("picture_steps", []),
+            "audio_description": d.get("audio_description", ""),
+        }
+
+    # ---- edit in place ----------------------------------------------------
+
+    def start_edit(self, row_id):
+        row = next((s for s in self.stops if s["id"] == row_id), None)
+        if row is None:
+            return
+        self.edit_title = row["data"]["title"]
+        self.edit_text = row["data"]["text"]
+        self.edit_simple = row["data"].get("simple_text", "")
+        self.editing = row_id
+
+    def cancel_edit(self):
+        self.editing = 0
+
+    def set_edit_title(self, value):
+        self.edit_title = value
+
+    def set_edit_text(self, value):
+        self.edit_text = value
+
+    def set_edit_simple(self, value):
+        self.edit_simple = value
+
+    async def save_edit(self):
+        if self.busy_id != 0 or self.editing == 0:
+            return
+        row = next((s for s in self.stops if s["id"] == self.editing), None)
+        if row is None:
+            self.editing = 0
+            return
+        if self.edit_title.strip() == "" or self.edit_text.strip() == "":
+            toast("A stop needs a title and a guide text.", kind="warning")
+            return
+        self.busy_id = row["id"]
+        # Changed words make any generated media stale, so an edited stop
+        # goes back to Draft and is approved again.
+        try:
+            await workpeg.update_row(self.t_stops, row["id"], {
+                "data": self.stop_data(row["data"], self.edit_title.strip(),
+                                       self.edit_text.strip(),
+                                       self.edit_simple.strip(), "draft"),
+            })
+            self.editing = 0
+            toast("Stop saved. Approve it again when it is right.",
+                  kind="success")
+        except Exception as e:
+            toast(e.message, kind="danger")
+        await self.load()                  # show what the server holds
+        self.busy_id = 0
+
+    # ---- approve and retry --------------------------------------------------
+
+    async def set_status(self, row, status):
+        d = row["data"]
+        await workpeg.update_row(self.t_stops, row["id"], {
+            "data": self.stop_data(d, d["title"], d["text"],
+                                   d.get("simple_text", ""), status),
+        })
+
+    async def approve(self, row_id):
+        if self.busy_id != 0 or self.approving_all:
+            return
+        row = next((s for s in self.stops if s["id"] == row_id), None)
+        if row is None or row["data"]["status"] != "draft":
+            return
+        self.busy_id = row_id
+        try:
+            await self.set_status(row, "approved")
+            toast(f"Approved: {row['data']['title']}", kind="success")
+        except Exception as e:
+            toast(e.message, kind="danger")
+        await self.load()
+        self.busy_id = 0
+
+    async def approve_all(self):
+        if self.busy_id != 0 or self.approving_all:
+            return
+        self.approving_all = True
+        drafts = [s for s in self.stops if s["data"]["status"] == "draft"]
+        failed = ""
+        for i in range(len(drafts)):
+            try:
+                await self.set_status(drafts[i], "approved")
+            except Exception as e:
+                failed = e.message
+        await self.load()
+        if failed != "":
+            toast(f"Some stops were not approved: {failed}", kind="danger")
+        else:
+            toast(f"Approved {len(drafts)} stops", kind="success")
+        self.approving_all = False
+
+    async def retry_generation(self, row_id):
+        if self.busy_id != 0 or self.approving_all:
+            return
+        row = next((s for s in self.stops if s["id"] == row_id), None)
+        if row is None or row["data"]["status"] != "approved":
+            return
+        self.busy_id = row_id
+        try:
+            # Saved unchanged: the save itself runs the post-save hook again.
+            await self.set_status(row, "approved")
+            toast("Generation requested again.", kind="success")
+        except Exception as e:
+            toast(e.message, kind="danger")
+        await self.load()
+        self.busy_id = 0
+
+    def back(self):
+        navigate(biz_url("/tours"))
+
+    # ---- view -------------------------------------------------------------
+
+    def build(self):
+        return Padding(
+            Column(
+                Row(
+                    Button("All tours", variant="link-gray",
+                           icon="arrow-left", on_click=self.back),
+                ),
+                PageHeader(
+                    self.header_title(),
+                    f"{len(self.stops)} stops: {self.drafts} draft, "
+                    f"{self.ready} ready.",
+                    self.approve_all_button(),
+                ),
+                self.body(),
+                gap=24,
+            ),
+            all=24,
+        )
+
+    def header_title(self):
+        if self.tour_title != "":
+            return self.tour_title
+        else:
+            return "Stops"
+
+    def approve_all_button(self):
+        if self.approving_all:
+            return Button("Approving...", disabled=True)
+        else:
+            return Button("Approve all", icon="checks",
+                          on_click=self.approve_all,
+                          visible=self.drafts > 0 and self.busy_id == 0)
+
+    def body(self):
+        if self.loading:
+            return LoadingState("Loading stops...")
+        elif self.error != "":
+            return ErrorState(
+                self.error,
+                Button("Try again", variant="outline-gray", icon="refresh",
+                       on_click=self.retry),
+            )
+        elif self.needs_setup:
+            return EmptyState(
+                "database-cog", "VisitX is not set up here yet",
+                "The tables are missing in this business, or you cannot "
+                "see them.",
+                Button("All tours", variant="outline-gray",
+                       on_click=self.back),
+            )
+        elif self.no_tour:
+            return EmptyState(
+                "map-2", "Tour not found",
+                "It may have been removed, or it is in another business.",
+                Button("All tours", variant="outline-gray",
+                       on_click=self.back),
+            )
+        elif len(self.stops) == 0:
+            return EmptyState(
+                "list-check", "This tour has no stops yet",
+                "Stops appear here when they are added to the tour.",
+                Button("All tours", variant="outline-gray",
+                       on_click=self.back),
+            )
+        else:
+            return Column(*[self.stop_card(s) for s in self.stops], gap=16)
+
+    def stop_card(self, s):
+        if self.editing == s["id"]:
+            return Container(
+                Column(
+                    Text(f"Stop {s['data']['position']}: editing",
+                         variant="heading"),
+                    Input(TextInput(value=self.edit_title,
+                                    on_change=self.set_edit_title),
+                          label="Title"),
+                    Input(TextArea(value=self.edit_text,
+                                   on_change=self.set_edit_text, rows=4),
+                          label="Guide text",
+                          hint="What the guide says, and what is signed. "
+                               "At most 3 short sentences, common words."),
+                    Input(TextArea(value=self.edit_simple,
+                                   on_change=self.set_edit_simple, rows=3),
+                          label="Simple text",
+                          hint="Very simple words, at most 2 short "
+                               "sentences."),
+                    Text("Saving sets this stop back to Draft.",
+                         variant="caption"),
+                    Row(
+                        Spacer(),
+                        Button("Cancel", variant="ghost-gray",
+                               on_click=self.cancel_edit),
+                        self.save_button(),
+                        gap=8,
+                    ),
+                    gap=16,
+                ),
+                variant="card", padding=24,
+            )
+        else:
+            return Container(
+                Column(
+                    Row(
+                        Expanded(Text(f"{s['data']['position']}. "
+                                      f"{s['data']['title']}",
+                                      variant="heading")),
+                        StopStatusTag(s["data"]["status"]),
+                        gap=8, align="center",
+                    ),
+                    Column(
+                        Text("Guide text", variant="label"),
+                        Text(s["data"]["text"]),
+                        gap=4,
+                    ),
+                    Column(
+                        Text("Simple text", variant="label"),
+                        Text(s["data"].get("simple_text", ""),
+                             variant="muted"),
+                        gap=4,
+                    ),
+                    Text("Approved. Waiting for media to be generated.",
+                         variant="caption",
+                         visible=s["data"]["status"] == "approved"),
+                    Row(
+                        Text("Saving...", variant="muted",
+                             visible=self.busy_id == s["id"]),
+                        Spacer(),
+                        Button("Edit", variant="ghost-gray", icon="pencil",
+                               on_click=lambda: self.start_edit(s["id"]),
+                               visible=self.busy_id == 0
+                               and not self.approving_all),
+                        Button("Retry generation", variant="outline-gray",
+                               icon="rotate-clockwise",
+                               on_click=lambda: self.retry_generation(
+                                   s["id"]),
+                               visible=s["data"]["status"] == "approved"
+                               and self.busy_id == 0
+                               and not self.approving_all),
+                        Button("Approve", variant="outline-gray",
+                               icon="check",
+                               on_click=lambda: self.approve(s["id"]),
+                               visible=s["data"]["status"] == "draft"
+                               and self.busy_id == 0
+                               and not self.approving_all),
+                        gap=8, align="center",
+                    ),
+                    gap=16,
+                ),
+                variant="card", padding=24,
+            )
+
+    def save_button(self):
+        if self.busy_id != 0:
+            return Button("Saving...", variant="outline-gray", disabled=True)
+        else:
+            return Button("Save stop", variant="outline-gray",
+                          icon="device-floppy", on_click=self.save_edit)
