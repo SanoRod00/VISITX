@@ -601,6 +601,9 @@ class LivePage(App):
             return f"{store.visit_base}/join/{JOIN_CODE}"
         return f"{store.visit_base}/join/{JOIN_CODE}?format={fmt}"
 
+    def open_visit(self):
+        navigate(biz_url(f"/visit/{JOIN_CODE}"))
+
     def copy_link(self, fmt, label):
         copy(self.join_link(fmt))
         toast(f"{label} link copied", kind="success")
@@ -625,6 +628,9 @@ class LivePage(App):
                 Text("Send these in WhatsApp or write them to NFC tags. Each "
                      "opens VisitX in one format; for blind visitors use the "
                      "Audio link.", variant="muted"),
+                Button("Open the visitor view in Workpeg",
+                       variant="link-gray", icon="external-link",
+                       on_click=self.open_visit),
                 self.share_row("Join link (visitor chooses)", ""),
                 self.share_row("Sign video", "sign"),
                 self.share_row("Audio", "audio"),

@@ -299,6 +299,17 @@ phone opens straight into audio. The visit site's `/join/:code` route reads `for
 the format picker when it is one of the five. The plain join link also has a QR code, drawn by
 `GET /qr.png?url=<join link>`.
 
+## Visitor view inside the peg
+
+`/b/<business>/visit/<CODE>?format=...` is the Workpeg-native visitor view, for people in the
+business (the tables are `760`: guests see nothing). It calls no cloud route: it follows the
+tour's live `visitx-sessions` row with `on_table_change`, shows stop `current_position` (stops
+in `position` order, as on the Live page) in the chosen format (sign: the `visitx-media` sign
+clip in a `Video`, captions when the stop has none; audio: the audio description and
+`audio_more`, with a player only for a non-mock URL; picture: the numbered steps; captions;
+text), shows `sensory_note` and `touch_note`, and its reply cards add a `visitx-replies` row
+(`session_id`, `visitor_id` `peg-<me id>`, `card_id`, `created_at`) that the Live page lists.
+
 ## Hosting
 
 - Local: `cloud/dev.ps1` serves `https://localhost:8787` with a mkcert certificate in

@@ -16,6 +16,7 @@ from pages.home import HomePage
 from pages.tours import ToursPage
 from pages.stops import StopsPage
 from pages.live import LivePage
+from pages.visit import VisitPage
 from pages.not_found import NotFoundPage
 from pages.setup import SetupPage
 
@@ -87,6 +88,7 @@ class Main(Router):
             Route("/tours", ToursPage),
             Route("/tours/[ref]/stops", StopsPage),
             Route("/live", LivePage),
+            Route("/visit/[code]", VisitPage),
             Route("/setup", SetupPage),
         ]),
     ]
