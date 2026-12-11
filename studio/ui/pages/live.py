@@ -4,8 +4,14 @@
 that row. Every change is saved in Workpeg first (the record), then sent to
 the VisitX cloud (the broadcast), which pushes it to visitors' phones over
 SSE (docs/SPEC.md, /studio/sessions). If the cloud call fails, the row is
-already right: the page says so and offers to send it again. Replies sent
-from visitor phones land in the replies table and show here, newest first.
+already right: the page says so and offers to send it again.
+
+Replies from visitors' phones wait on the cloud. Every 2 seconds this page
+collects them (GET /studio/replies, each leased for 120 s), writes each one
+to the replies table unless a row already holds its id in `ref`, then
+acknowledges exactly those ids so the cloud deletes them. A lost
+acknowledgement or an expired lease never writes a row twice. They show
+here, newest first.
 
 The guide's authority is their Workpeg sign-in, carried to the cloud as a
 short-lived access token kept only in this page's State. The sessions
@@ -14,7 +20,7 @@ row's guide_token column is unused and stays "pending".
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
     Button, Modal, StatusBanner, biz_url, clock, dates, http, navigate,
-    on_table_change, set_title, store, toast, workpeg,
+    on_table_change, set_interval, set_title, store, toast, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -27,6 +33,8 @@ REPLIES = "visitx-replies"
 JOIN_CODE = "DEMO1"
 ROW_WINDOW = 500
 REPLY_WINDOW = 50
+COLLECT_EVERY = 2000       # ms between reply collections
+COLLECT_LIMIT = 100
 
 # A ref goes into the cloud's URL, and people can edit rows, so only these
 # characters are sent.
@@ -57,11 +65,14 @@ class LivePage(App):
     token = State("")          # VisitX cloud access token: page memory only
     cloud_note = State("")     # the last cloud problem, shown until it clears
     resending = State(False)
+    collecting = State(False)
+    collect_note = State("")   # why replies are not arriving, "" when they are
 
     async def on_mount(self):
         store.page_title = "Live tour"
         set_title("Live tour")
         on_table_change(self.changed)      # register BEFORE the first await
+        set_interval(self.collect, COLLECT_EVERY)
         await self.load()
 
     async def changed(self, event):
@@ -329,6 +340,81 @@ class LivePage(App):
             self.cloud_note = self.cloud_problem(e, "The end of the tour")
             return False
 
+    # ---- replies: collect from the cloud, write, then acknowledge ----------
+
+    async def collect(self):
+        """One collection round. Quiet: a problem is a note in the Replies
+        card, never a toast every 2 seconds."""
+        if self.collecting or self.t_replies == "":
+            return
+        if self.token == "":
+            self.collect_note = ("Replies arrive once this page is signed in "
+                                 "to the VisitX cloud.")
+            return
+        self.collecting = True
+        written = []
+        note = ""
+        try:
+            got = await http.get(
+                f"{store.cloud_api}/studio/replies?limit={COLLECT_LIMIT}",
+                auth=self.token)
+            items = got.get("replies", [])
+            if items is None:
+                items = []
+            if len(items) > 0:
+                rows = await workpeg.get_rows(self.t_replies,
+                                              limit=ROW_WINDOW)
+                known = [r["data"].get("ref", "") for r in rows]
+                top = rows[0]["position"] if len(rows) > 0 else 0
+                for item in items:
+                    rid = item.get("id", "")
+                    if rid != "" and rid in known:
+                        written.append(rid)    # written before: ack only
+                    elif rid != "":
+                        top = top + 1000
+                        await workpeg.add_row(self.t_replies, {
+                            "data": self.reply_data(item),
+                            "position": top,
+                        })
+                        written.append(rid)
+                        known.append(rid)
+        except Exception as e:
+            note = self.collect_problem(e)
+        # Acknowledge what is in the table, even when a later write failed.
+        if len(written) > 0:
+            try:
+                await http.post(f"{store.cloud_api}/studio/replies/ack",
+                                {"ids": written}, auth=self.token)
+            except Exception as e:
+                if note == "":
+                    note = self.collect_problem(e)
+        self.collect_note = note
+        self.collecting = False
+
+    def reply_data(self, item):
+        """A visitx-replies row from one collected reply."""
+        visitor = item.get("visitorId", "")
+        created = item.get("createdAt", "")
+        return {
+            "ref": item["id"],
+            "session_id": item.get("sessionRef", ""),
+            "visitor_id": visitor if visitor else "unknown",
+            "card_id": item.get("cardId", None),
+            "text": item.get("text", None),
+            # Stored as UTC without a zone, as dates.now("UTC", True) does.
+            "created_at": created[:19] if created else None,
+        }
+
+    def collect_problem(self, e):
+        if e.status == 0:
+            return (f"Replies are not arriving: the VisitX cloud is "
+                    f"unreachable at {store.cloud_api}.")
+        elif e.status == 401:
+            return ("Replies are not arriving: this page is not signed in to "
+                    "the VisitX cloud.")
+        else:
+            return f"Replies are not arriving: {e.message}"
+
     async def resend(self):
         """Send the live session's current stop again. When the cloud does
         not know the session yet (its start never arrived), start it there
@@ -438,6 +524,8 @@ class LivePage(App):
                         Text("No replies yet. Visitors' reply cards appear "
                              "here, newest first.", variant="muted",
                              visible=len(self.replies) == 0),
+                        Text(self.collect_note, tone="warning",
+                             visible=self.collect_note != ""),
                         *[Row(
                             Expanded(Text(r["label"], variant="title")),
                             Text(r["at"], variant="caption"),
