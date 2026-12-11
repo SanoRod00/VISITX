@@ -9,8 +9,11 @@ function App() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const apiBase = import.meta.env.VITE_API_BASE ?? "http://localhost:4000";
-    fetch(`${apiBase}/api/health`)
+    // Same origin by default: the cloud serves this site and /api/ together
+    // (docs/SPEC.md, Hosting), and `npm run dev` proxies /api to it. Set
+    // VITE_API_BASE (an origin, no path) only to reach a cloud elsewhere.
+    const apiBase = import.meta.env.VITE_API_BASE ?? "";
+    fetch(`${apiBase}/api/v1/health`)
       .then(async (response) => {
         if (!response.ok) throw new Error(`Health check failed (${response.status})`);
         return (await response.json()) as HealthResponse;
