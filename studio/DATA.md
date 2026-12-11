@@ -23,7 +23,7 @@ row's `ref` in the column named in SPEC.md (`venue_id`, `tour_id`, `stop_id`,
 | `visitx-tours` | `ref`*, `venue_id`*, `title`*, `join_code`*, `sign_language` |
 | `visitx-stops` | `ref`*, `tour_id`*, `position`* (number), `title`*, `text`*, `simple_text`, `marker_id` (number), `status`* (draft, approved, ready), `picture_steps` (list of text), `audio_description` |
 | `visitx-media` | `ref`*, `stop_id`*, `format`* (sign, audio, picture, captions, text), `url`*, `cache_hash`*, `bytes` (number), `created_at` (datetime) |
-| `visitx-sessions` | `ref`*, `tour_id`*, `guide_token`*, `current_position` (number), `status`* (live, ended), `started_at` (datetime) |
+| `visitx-sessions` | `ref`*, `tour_id`*, `guide_token`* (never the raw token: `pending`, or `sha256:<hex>` written by whatever mints it), `current_position` (number), `status`* (live, ended), `started_at` (datetime) |
 | `visitx-replies` | `session_id`*, `visitor_id`*, `card_id`, `text`, `created_at` (datetime) |
 | `visitx-stat-events` | `type`*, `venue_id`, `tour_id`, `format`, `stop_id`, `created_at` (datetime) |
 

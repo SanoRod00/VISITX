@@ -293,7 +293,7 @@ class SetupPage(App):
                  "position": 2000, "required": True},
                 {"id": "guide_token", "name": "Guide token", "type": "text",
                  "position": 3000, "required": True,
-                 "description": "Bearer token for cue calls. Never show it."},
+                 "description": "Never the raw token: pending, or sha256:<hex>."},
                 {"id": "current_position", "name": "Current stop",
                  "type": "number", "position": 4000,
                  "options": {"min": 1, "decimal_places": 0}},

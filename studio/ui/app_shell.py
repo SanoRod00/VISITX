@@ -16,6 +16,7 @@ class AppShell(Shell):
             NavSection(
                 "VisitX",
                 NavItem("Tours", biz_url("/tours"), icon="map-2"),
+                NavItem("Live tour", biz_url("/live"), icon="broadcast"),
                 NavItem("Setup", biz_url("/setup"), icon="database-cog"),
             ),
             fixed=NavFixed(NavItem("Home", biz_url("/"), icon="home")),
