@@ -9,9 +9,12 @@ person (AGENTS.md section 4: never create a table on page load):
    Museum, "Museum highlights", join code DEMO1, 4 stops, all draft).
 
 A second button, "Make demo stops ready (no generation)", is for testing
-while the Function waits for review: it writes the media rows the
-Function's mock provider would write for each DEMO1 stop (same fields, same
-sha256 cache key, skipping rows that exist) and sets those stops to ready.
+while the Function waits for review. For each DEMO1 stop it writes media
+rows with the Function's fields and sha256 cache key, and sets the stop to
+ready. Sign points at the real clip scripts/make_demo_clips.py saved in
+cloud/media/<key>.mp4 (key: the Function's Signapse sign key); audio and
+picture stay the mock provider's rows. Pressing again updates the sign rows
+and skips the rest.
 
 Running it twice is safe: it skips tables that exist and does not add the
 venue, the tour or its stops a second time.
@@ -52,12 +55,15 @@ DEMO_JOIN_CODE = "DEMO1"
 # How many rows one read takes. Far above the demo's needs.
 ROW_WINDOW = 500
 
-# generate_stop's mock provider (studio/functions/generate_stop/app/main.py):
-# cache_hash = sha256(format NUL language NUL voice NUL text), and the URL
+# generate_stop (studio/functions/generate_stop/app/main.py):
+# cache_hash = sha256(format NUL language NUL voice NUL text). Mock URLs are
 # {MEDIA_BASE_URL}/mock/{format}/{hash}.{ext}. A stop has no sign_language,
-# so the Function uses its DEFAULT_SIGN_LANGUAGE, "asl".
+# so the Function uses its DEFAULT_SIGN_LANGUAGE, "asl", as does
+# scripts/make_demo_clips.py (demo-tour.json's signLanguage).
 MOCK_LANGUAGE = "asl"
-MOCK_SIGN_VOICE = "sign:mock"
+# Sign uses the Signapse key: make_demo_clips.py saved each real clip as
+# cloud/media/<key>.mp4, which the cloud serves at /media/<key>.mp4.
+SIGN_VOICE = "sign:signapse"
 MOCK_AUDIO_VOICE = "mock-en-US"
 MOCK_PICTURE_VOICE = "steps-v1"
 NUL = "\x00"
@@ -580,7 +586,22 @@ class SetupPage(App):
                 d = s["data"]
                 self.step = "making media for " + d.get("ref", "")
                 for row in self.mock_media(d, base):
-                    if not (row["ref"] in have):
+                    signs = [m for m in media
+                             if row["format"] == "sign"
+                             and m["data"].get("stop_id", "") == row["stop_id"]
+                             and m["data"].get("format", "") == "sign"]
+                    if len(signs) > 0:
+                        # Every sign row of this stop points at the clip, so
+                        # Publish cannot pick an older one.
+                        for m in signs:
+                            if (m["data"].get("url", "") != row["url"]
+                                    or m["data"].get("cache_hash", "")
+                                    != row["cache_hash"]):
+                                self.step = ("updating the sign row of "
+                                             + d.get("ref", ""))
+                                await workpeg.update_row(
+                                    self.t_media, m["id"], {"data": row})
+                    elif not (row["ref"] in have):
                         top = top + 1000
                         await workpeg.add_row(self.t_media,
                                               {"data": row, "position": top})
@@ -615,14 +636,15 @@ class SetupPage(App):
         return api + "/media"
 
     def mock_media(self, stop, base):
-        """The rows generate_stop's mock provider writes for one stop."""
+        """One stop's media rows: sign for the real demo clip, audio and
+        picture as generate_stop's mock provider writes them."""
         ref = stop.get("ref", "")
         text = stop.get("text", "")
         out = []
         sign = self.sha256_text("sign" + NUL + MOCK_LANGUAGE + NUL
-                                + MOCK_SIGN_VOICE + NUL + text)
+                                + SIGN_VOICE + NUL + text)
         out.append(self.media_row(ref, "sign", sign,
-                                  f"{base}/mock/sign/{sign}.mp4", 0))
+                                  f"{base}/{sign}.mp4", 0))
         spoken = stop.get("audio_description", "")
         if spoken == "" or spoken is None:
             spoken = text
@@ -861,8 +883,10 @@ class SetupPage(App):
                         visible=self.demo_loaded,
                     ),
                     Text("For testing while the Function waits for review: "
-                         "writes mock media rows and sets the DEMO1 stops to "
-                         "ready. No media is generated.", variant="caption",
+                         "points sign at the demo clips in cloud/media, writes "
+                         "mock audio and picture rows, and sets the DEMO1 "
+                         "stops to ready. No media is generated.",
+                         variant="caption",
                          visible=self.demo_loaded),
                     Text(self.ready_note, tone="danger",
                          visible=self.ready_note != ""
