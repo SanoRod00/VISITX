@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { followTour, joinSession, type Snapshot } from "../src/engine/index.ts";
+import { followTour, joinSession, sendReply, type Snapshot } from "../src/engine/index.ts";
 import { SseParser } from "../src/engine/sse.ts";
 
 const cloudDir = resolve(import.meta.dirname, "../../cloud");
@@ -156,5 +156,23 @@ test("joinSession offline: keeps the last position", async () => {
     await until(() => statuses.includes("offline"), "offline");
   } finally {
     session.leave();
+  }
+});
+
+test("sendReply: one reply per Idempotency-Key, refused when not live", async () => {
+  await call("POST", "/studio/sessions/session-3/end", {}); // left live by the polling test
+  await assert.rejects(sendReply("DEMO1", { cardId: "can-touch" }, { api }),
+    (e: { status: number }) => e.status === 404);
+  await call("POST", "/studio/sessions", { ref: "session-4", tourRef: "tour-1" });
+  try {
+    const first = await sendReply("DEMO1", { cardId: "describe-again" }, { api, idempotencyKey: "k-1" });
+    const again = await sendReply("DEMO1", { cardId: "describe-again" }, { api, idempotencyKey: "k-1" });
+    assert.equal(again, first, "a retried send is the same reply");
+    const other = await sendReply("DEMO1", { cardId: "can-touch" }, { api });
+    assert.notEqual(other, first);
+    await assert.rejects(sendReply("DEMO1", { cardId: "not-a-card" }, { api }),
+      (e: { status: number }) => e.status === 422);
+  } finally {
+    await call("POST", "/studio/sessions/session-4/end", {});
   }
 });

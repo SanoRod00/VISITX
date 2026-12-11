@@ -200,6 +200,8 @@ class LivePage(App):
             "toilet": "Where is the toilet?",
             "question": "I have a question", "help": "I need help",
             "help-moving": "I need help moving",
+            "describe-again": "Please describe again",
+            "can-touch": "Can I touch it?",
         }
         self.replies = [next(({
             "label": labels.get(r["data"].get("card_id", ""),

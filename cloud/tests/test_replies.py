@@ -114,4 +114,6 @@ def test_help_moving_card(tmp_path):
     with TestClient(create_app(settings(tmp_path))) as client:
         live_tour(client, signed_in(client))
         assert reply(client, {"visitorId": VISITOR, "cardId": "help-moving"}).status_code == 202
+        for card in ("describe-again", "can-touch"):
+            assert reply(client, {"visitorId": VISITOR, "cardId": card}).status_code == 202
         assert reply(client, {"visitorId": VISITOR, "cardId": "help-running"}).status_code == 422

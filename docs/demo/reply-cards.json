@@ -7,5 +7,7 @@
   { "id": "toilet", "label": "Where is the toilet?", "spokenText": "Where is the toilet?", "pictogramKeyword": "toilet" },
   { "id": "question", "label": "I have a question", "spokenText": "I have a question.", "pictogramKeyword": "question" },
   { "id": "help", "label": "I need help", "spokenText": "I need help, please.", "pictogramKeyword": "help" },
-  { "id": "help-moving", "label": "I need help moving", "spokenText": "I need help moving, please.", "pictogramKeyword": "walk" }
+  { "id": "help-moving", "label": "I need help moving", "spokenText": "I need help moving, please.", "pictogramKeyword": "walk" },
+  { "id": "describe-again", "label": "Please describe again", "spokenText": "Please describe it again.", "pictogramKeyword": "repeat" },
+  { "id": "can-touch", "label": "Can I touch it?", "spokenText": "Can I touch it?", "pictogramKeyword": "touch" }
 ]

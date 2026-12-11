@@ -233,7 +233,8 @@ Auth kinds:
 - `cardId` is one of the ids in `docs/demo/reply-cards.json`, in this order: `yes` (Yes), `no`
   (No), `repeat` (Please repeat), `write` (Please write it down), `need-break` (I need a
   break), `toilet` (Where is the toilet?), `question` (I have a question), `help` (I need
-  help), `help-moving` (I need help moving). The cloud refuses any other id; the visit PWA,
+  help), `help-moving` (I need help moving), `describe-again` (Please describe again),
+  `can-touch` (Can I touch it?). The last two are the audio guide's cards. The cloud refuses any other id; the visit PWA,
   the Studio's visitor view and the Live page's labels use the same list.
 - `GET /health` answers `200 {"ok": true}`.
 
