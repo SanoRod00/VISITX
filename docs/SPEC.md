@@ -230,7 +230,11 @@ Auth kinds:
 - Visitors only ever know the join code. Session refs never appear in public URLs.
 - Rate limits per address: replies 30 a minute per tour, stats 120 a minute.
 - A filled honeypot gets `202` and is dropped.
-- `cardId` is one of the ids in `docs/demo/reply-cards.json`.
+- `cardId` is one of the ids in `docs/demo/reply-cards.json`, in this order: `yes` (Yes), `no`
+  (No), `repeat` (Please repeat), `write` (Please write it down), `need-break` (I need a
+  break), `toilet` (Where is the toilet?), `question` (I have a question), `help` (I need
+  help), `help-moving` (I need help moving). The cloud refuses any other id; the visit PWA,
+  the Studio's visitor view and the Live page's labels use the same list.
 - `GET /health` answers `200 {"ok": true}`.
 
 ### Live stream (SSE)

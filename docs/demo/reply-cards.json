@@ -6,5 +6,6 @@
   { "id": "need-break", "label": "I need a break", "spokenText": "I need a break, please.", "pictogramKeyword": "rest" },
   { "id": "toilet", "label": "Where is the toilet?", "spokenText": "Where is the toilet?", "pictogramKeyword": "toilet" },
   { "id": "question", "label": "I have a question", "spokenText": "I have a question.", "pictogramKeyword": "question" },
-  { "id": "help", "label": "I need help", "spokenText": "I need help, please.", "pictogramKeyword": "help" }
+  { "id": "help", "label": "I need help", "spokenText": "I need help, please.", "pictogramKeyword": "help" },
+  { "id": "help-moving", "label": "I need help moving", "spokenText": "I need help moving, please.", "pictogramKeyword": "walk" }
 ]

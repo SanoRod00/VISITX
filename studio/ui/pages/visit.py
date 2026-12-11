@@ -383,6 +383,7 @@ class VisitPage(App):
                     self.card_button("toilet", "Where is the toilet?"),
                     self.card_button("question", "I have a question"),
                     self.card_button("help", "I need help"),
+                    self.card_button("help-moving", "I need help moving"),
                     spacing=8,
                 ),
                 gap=16,

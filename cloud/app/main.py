@@ -39,7 +39,8 @@ PING_SECONDS = 15.0
 JOIN_LINK = re.compile(
     r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/join/[A-Za-z0-9]{4,12}"
     r"(\?format=(sign|audio|picture|captions|text))?\Z")
-REPLY_CARDS = {"yes", "no", "repeat", "write", "need-break", "toilet", "question", "help"}
+REPLY_CARDS = {"yes", "no", "repeat", "write", "need-break", "toilet", "question", "help",
+               "help-moving"}
 
 
 class DevelopmentSignIn(BaseModel):

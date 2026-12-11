@@ -108,3 +108,10 @@ def test_honeypot_is_dropped_and_rate_limit(tmp_path):
                  for _ in range(30)]
         assert codes[-1] == 429  # the honeypot send counted as one of the 30
         assert codes[:29] == [202] * 29
+
+
+def test_help_moving_card(tmp_path):
+    with TestClient(create_app(settings(tmp_path))) as client:
+        live_tour(client, signed_in(client))
+        assert reply(client, {"visitorId": VISITOR, "cardId": "help-moving"}).status_code == 202
+        assert reply(client, {"visitorId": VISITOR, "cardId": "help-running"}).status_code == 422
