@@ -34,7 +34,7 @@ def test_health_static_media_and_development_sign_in(tmp_path):
         response = client.post(
             "/api/v1/auth/dev-sign-in",
             json={
-                "businessId": "demo-business",
+                "businessId": "00000000-0000-4000-8000-000000000001",
                 "businessName": "Kigali Heritage Museum",
                 "subject": "demo-guide",
                 "name": "Demo Guide",
@@ -43,7 +43,7 @@ def test_health_static_media_and_development_sign_in(tmp_path):
         )
         assert response.status_code == 200
         token = response.json()["token"]
-        assert client.get("/api/v1/studio/whoami", headers={"Authorization": f"Bearer {token}"}).json()["business"] == "demo-business"
+        assert client.get("/api/v1/studio/whoami", headers={"Authorization": f"Bearer {token}"}).json()["business"] == "00000000-0000-4000-8000-000000000001"
 
 
 def test_unknown_tour_is_an_rfc_9457_problem(tmp_path):

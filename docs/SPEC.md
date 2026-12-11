@@ -162,6 +162,15 @@ Auth kinds:
   `WorkpegAuth.complete()`, refuses guests, upserts the business and the member (by business
   and `subject`), and mints the access token. Calls to Workpeg wait at most 4 s each.
 - Both are rate-limited to 120 a minute per address.
+- Dev sign-in: the Peg sends `businessId` = the business uuid from its URL (`/b/<uuid>`;
+  both sides check it is a uuid), `businessName` = `store.business`, and `subject`, `name`,
+  `role` = `workpeg.me()`'s `id`, `name`, `role`. Real sign-in uses the sign-in's `sub` as
+  `subject`, which may differ from `me()["id"]`, so members and data made through dev
+  sign-in are throwaway. Rate-limited like `auth/start`.
+- The Studio signs in when a page that calls the cloud opens, keeps the token only in that
+  page's State, and signs in again before `expiresIn` runs out. Real sign-in: one attempt
+  per page open; if the person declines, the page shows Try again and never asks again by
+  itself.
 - The cloud refuses to start if `VISITX_DEV_SIGN_IN=1` without `VISITX_DEBUG=1`. Dev sign-in
   and real sign-in mint the same token, so no other route changes when real sign-in arrives.
 

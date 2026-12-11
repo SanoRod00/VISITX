@@ -44,7 +44,7 @@ def server(tmp_path):
     thread.join(timeout=10)
 
 
-def sign_in(api: str, business: str = "biz-1") -> dict:
+def sign_in(api: str, business: str = "00000000-0000-4000-8000-000000000001") -> dict:
     answer = httpx.post(f"{api}/auth/dev-sign-in", json={
         "businessId": business, "businessName": "Kigali Heritage Museum",
         "subject": "member-1", "name": "Demo Guide", "role": "owner",
@@ -114,7 +114,7 @@ def test_publish_start_cue_end(server):
     again = call("PUT", "/studio/tours/museum-highlights", json=tour_body(), headers=studio)
     assert again.json()["unchanged"] is True
 
-    other = sign_in(api, "biz-2")
+    other = sign_in(api, "00000000-0000-4000-8000-000000000002")
     taken = call("PUT", "/studio/tours/other", json=tour_body(), headers=other)
     assert taken.status_code == 409
     assert taken.json()["type"].endswith("/join-code-taken")
@@ -200,7 +200,7 @@ def test_cors_only_for_peg_origins_on_studio_routes(server):
     assert httpx.options(f"{api}/studio/tours/x", headers=evil).status_code == 403
 
     signed = httpx.post(f"{api}/auth/dev-sign-in", headers={"Origin": PEG}, json={
-        "businessId": "b", "businessName": "B", "subject": "s", "name": "N", "role": "member"})
+        "businessId": "00000000-0000-4000-8000-000000000003", "businessName": "B", "subject": "s", "name": "N", "role": "member"})
     assert signed.headers["access-control-allow-origin"] == PEG
 
     public = httpx.get(f"{api}/health", headers={"Origin": PEG})

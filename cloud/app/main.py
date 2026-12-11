@@ -17,6 +17,7 @@ from .auth import issue_access_token, require_studio_member
 from .config import Settings
 from .cors import PegCors
 from .database import Database
+from .limits import RateLimit
 from .live import Event, Hub
 from .problems import (
     Problem, http_exception_handler, problem, problem_handler, validation_handler,
@@ -24,6 +25,7 @@ from .problems import (
 
 REF = r"^[a-z0-9_-]{1,64}$"
 JOIN_CODE = r"^[A-Za-z0-9]{4,12}$"
+UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 FORMATS = {"sign", "audio", "picture", "captions", "text"}
 PING_SECONDS = 15.0
 
@@ -31,7 +33,7 @@ PING_SECONDS = 15.0
 class DevelopmentSignIn(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    business_id: str = Field(alias="businessId", min_length=1, max_length=200)
+    business_id: str = Field(alias="businessId", pattern=UUID)  # the Workpeg business
     business_name: str = Field(alias="businessName", min_length=1, max_length=200)
     subject: str = Field(min_length=1, max_length=200)
     name: str = Field(min_length=1, max_length=200)
@@ -110,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings.media_path.mkdir(parents=True, exist_ok=True)
     database = Database(settings.database_path)
     hub = Hub()
+    sign_in_limit = RateLimit(120)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -138,20 +141,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     @application.post("/api/v1/auth/dev-sign-in")
-    async def development_sign_in(input: DevelopmentSignIn) -> JSONResponse:
+    async def development_sign_in(input: DevelopmentSignIn, request: Request) -> JSONResponse:
+        """Debug only. Mints the same token as auth/finish will, so no other
+        route changes when real sign-in arrives. Its subject is the Peg's
+        me()["id"], not the sign-in sub, so members it makes are throwaway."""
         if not settings.debug or not settings.dev_sign_in:
             return problem(404, "not-found")
+        if not sign_in_limit.allow(request.client.host if request.client else ""):
+            return problem(429, "rate-limited", detail="Try again in a minute.")
+        business_id = input.business_id.lower()
         if input.role not in {"owner", "admin", "member"}:
             return problem(403, "guest-refused", detail="Guests cannot use the Studio.")
         member = database.upsert_development_member(
-            input.business_id, input.business_name, input.subject, input.name, input.role
+            business_id, input.business_name, input.subject, input.name, input.role
         )
-        token = issue_access_token(settings, input.business_id, member["id"])
+        token = issue_access_token(settings, business_id, member["id"])
         return JSONResponse(
             {
                 "token": token,
                 "expiresIn": 3600,
-                "business": {"id": input.business_id, "name": input.business_name},
+                "business": {"id": business_id, "name": input.business_name},
                 "member": {"name": input.name, "role": input.role},
             }
         )
