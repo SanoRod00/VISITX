@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VisitX join</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F2A541}a:hover{color:#F7C27A}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #0F3D2E; font-family: Inter, system-ui, sans-serif; color: #FBF7EF; display: flex; flex-direction: column">
+<svg aria-hidden="true" viewBox="0 0 390 360" style="position: absolute; left: 0; bottom: 0; width: 390px; height: 360px">
+<path d="M0 230 L70 150 L120 190 L190 90 L260 175 L310 130 L390 200 L390 360 L0 360 Z" fill="#14503C"/>
+<path d="M0 290 L90 220 L160 260 L240 200 L320 250 L390 225 L390 360 L0 360 Z" fill="#1A6249"/>
+<circle cx="300" cy="70" r="34" fill="#F2A541" opacity="0.9"/>
+</svg>
+<div style="position: relative; padding: 56px 28px 0; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 36px; height: 36px; border-radius: 10px; background: #F2A541; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F3D2E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16M20 4L4 20"/></svg>
+</div>
+<span style="font-family: Fraunces, Georgia, serif; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">VisitX</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 44px; line-height: 1.05; letter-spacing: -0.02em; font-weight: 700">Every visitor, every sense.</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.5; color: #D9E6DF">Follow your guide in sign language, audio, pictures, large captions or plain text. No app to install.</p>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(251,247,239,0.12); font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #B79CFF"></span>Sign</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(251,247,239,0.12); font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #8FB4FF"></span>Audio</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(251,247,239,0.12); font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #8FD3A8"></span>Pictures</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(251,247,239,0.12); font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #F2A541"></span>Captions</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(251,247,239,0.12); font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #CBD5E1"></span>Text</span>
+</div>
+</div>
+<form style="position: relative; margin-top: auto; padding: 0 28px 40px; display: flex; flex-direction: column; gap: 12px">
+<label for="code" style="font-size: 15px; font-weight: 600">Tour code</label>
+<input id="code" value="GOR1" style="height: 64px; box-sizing: border-box; border: 0; border-radius: 16px; background: #FBF7EF; color: #0F3D2E; padding: 0 20px; font: 700 28px/1 Inter, sans-serif; letter-spacing: 0.2em">
+<button type="button" style="height: 60px; border: 0; border-radius: 16px; background: #F2A541; color: #0F3D2E; font: 700 18px/1 Inter, sans-serif; display: flex; align-items: center; justify-content: center; gap: 10px">Join tour
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+<p style="margin: 4px 0 0; text-align: center; font-size: 14px; color: #D9E6DF">Or scan the QR code your guide shows you</p>
+</form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
