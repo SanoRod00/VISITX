@@ -250,7 +250,8 @@ data: {"seq":16,"at":"2026-12-11T10:30:00Z"}
 
 - `hello` is sent first on every connection, with the current state. A reconnect with
   `Last-Event-ID` also gets `hello`; the phone applies it only if `seq` is newer.
-- `cue` and `end` raise `seq` by 1. `caption` and `alert` carry no `id` and are not replayed.
+- `cue` and `end` raise `seq` by 1. `seq` only grows within a tour: a new session starts one
+  above the tour's last, so a phone that missed an `end` still applies the next `hello`. `caption` and `alert` carry no `id` and are not replayed.
 - A `: ping` comment every 15 s keeps proxies open and tells the phone the stream is alive.
 
 ### Polling fallback

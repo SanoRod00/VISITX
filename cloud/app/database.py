@@ -298,10 +298,17 @@ class Database:
                 "seq = seq + 1 WHERE business_id = ? AND tour_ref = ? AND status = 'live'",
                 (now_iso(), now_iso(), business_id, tour_ref),
             )
+            # seq only grows within a tour, across sessions, so a phone that
+            # missed an end still sees the next session's hello as newer.
+            last = connection.execute(
+                "SELECT COALESCE(MAX(seq), -1) FROM sessions WHERE business_id = ? "
+                "AND tour_ref = ?",
+                (business_id, tour_ref),
+            ).fetchone()[0]
             connection.execute(
                 "INSERT INTO sessions (business_id, ref, tour_ref, position, status, seq, "
-                "started_at, updated_at) VALUES (?, ?, ?, 1, 'live', 0, ?, ?)",
-                (business_id, ref, tour_ref, now_iso(), now_iso()),
+                "started_at, updated_at) VALUES (?, ?, ?, 1, 'live', ?, ?, ?)",
+                (business_id, ref, tour_ref, last + 1, now_iso(), now_iso()),
             )
         return ended
 
@@ -383,7 +390,7 @@ class Database:
             rows = connection.execute(
                 "SELECT id, session_ref, visitor_id, card_id, text, created_at FROM replies "
                 "WHERE business_id = ? AND (leased_until IS NULL OR leased_until <= ?) "
-                "ORDER BY created_at, id LIMIT ?",
+                "ORDER BY created_at, rowid LIMIT ?",
                 (business_id, stamp, limit),
             ).fetchall()
             connection.executemany(

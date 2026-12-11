@@ -184,6 +184,12 @@ def test_publish_start_cue_end(server):
     assert ended.status_code == 409
     assert ended.json()["type"].endswith("/session-ended")
     assert call("GET", "/tours/DEMO1/live/state").status_code == 404
+
+    # A new session continues the tour's seq, so phones see it as newer.
+    assert call("POST", "/studio/sessions",
+                json={"ref": "session-2", "tourRef": "museum-highlights"},
+                headers=studio).status_code == 201
+    assert call("GET", "/tours/DEMO1/live/state").json()["seq"] == 3
     assert all("set-cookie" not in answer.headers for answer in every)
 
 
