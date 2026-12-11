@@ -42,6 +42,9 @@ DEMO_VENUE_REF = "kigali-heritage-museum"
 DEMO_TOUR_REF = "museum-highlights"
 DEMO_JOIN_CODE = "DEMO1"
 
+# How many rows one read takes. Far above the demo's needs.
+ROW_WINDOW = 500
+
 
 class SetupPage(App):
     # Per page: a table uuid belongs to ONE business (AGENTS.md section 8).
@@ -58,6 +61,9 @@ class SetupPage(App):
     demo_tours = State(0)      # tours with join code DEMO1 (1 when right)
     demo_stops = State(0)      # stops of the demo tour (4 when right)
     demo_drafts = State(0)     # of those, how many are draft
+    demo_refs = State(0)       # how many of the 4 expected stop refs exist
+    seed_error = State("")     # the last set-up failure, shown on the page
+    step = State("")           # what set-up was doing, for seed_error
     loading = State(True)
     error = State("")
     working = State(False)
@@ -69,6 +75,11 @@ class SetupPage(App):
         await self.load()
 
     async def changed(self, event):
+        # Set-up's own writes come back as events. Reloading in the middle
+        # of set-up would overwrite the table uuids it is writing to with a
+        # stale lookup, so set-up reloads once itself when it ends.
+        if self.working:
+            return
         await self.load()
 
     # ---- find -------------------------------------------------------------
@@ -102,24 +113,34 @@ class SetupPage(App):
         self.demo_tours = 0
         self.demo_stops = 0
         self.demo_drafts = 0
+        self.demo_refs = 0
         if self.t_venues != "":
-            venues = await workpeg.get_rows(self.t_venues, limit=100)
+            venues = await workpeg.get_rows(self.t_venues, limit=ROW_WINDOW)
             self.demo_venues = len([
                 v for v in venues
                 if v["data"].get("ref", "") == DEMO_VENUE_REF])
         if self.t_tours != "":
-            tours = await workpeg.get_rows(self.t_tours, limit=100)
+            tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
             self.demo_tours = len([
                 t for t in tours
                 if t["data"].get("join_code", "") == DEMO_JOIN_CODE])
-            self.demo_loaded = self.demo_tours > 0
         if self.t_stops != "":
-            stops = await workpeg.get_rows(self.t_stops, limit=100)
+            stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+            # tour_id holds the tour's ref ("museum-highlights"), never
+            # Workpeg's numeric row id.
             mine = [s for s in stops
                     if s["data"].get("tour_id", "") == DEMO_TOUR_REF]
+            refs = [s["data"].get("ref", "") for s in mine]
             self.demo_stops = len(mine)
             self.demo_drafts = len([
                 s for s in mine if s["data"].get("status", "") == "draft"])
+            self.demo_refs = len([
+                r for r in ["museum-highlights-1", "museum-highlights-2",
+                            "museum-highlights-3", "museum-highlights-4"]
+                if r in refs])
+        # Loaded only when the venue, the tour AND all 4 stops exist.
+        self.demo_loaded = (self.demo_venues > 0 and self.demo_tours > 0
+                            and self.demo_refs == 4)
 
     async def load(self):
         try:
@@ -355,19 +376,33 @@ class SetupPage(App):
     # ---- seed -------------------------------------------------------------
 
     async def seed_demo(self):
-        venues = await workpeg.get_rows(self.t_venues, limit=100)
+        # Every write is its own add_row, so a refused row raises with the
+        # server's own message, and only the rows that are missing are
+        # written: pressing again never makes a duplicate.
+        self.step = "reading venues"
+        venues = await workpeg.get_rows(self.t_venues, limit=ROW_WINDOW)
         if not any(v["data"].get("ref", "") == DEMO_VENUE_REF
                    for v in venues):
+            self.step = "adding the venue"
             await workpeg.add_row(self.t_venues, {
                 "data": {"ref": DEMO_VENUE_REF,
                          "name": "Kigali Heritage Museum"},
                 "position": 1000,
             })
 
-        stops = await workpeg.get_rows(self.t_stops, limit=100)
-        if not any(s["data"].get("tour_id", "") == DEMO_TOUR_REF
-                   for s in stops):
-            await workpeg.add_rows(self.t_stops, [
+        self.step = "reading tours"
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        if not any(t["data"].get("join_code", "") == DEMO_JOIN_CODE
+                   for t in tours):
+            self.step = "adding the tour"
+            await workpeg.add_row(self.t_tours, {
+                "data": {"ref": DEMO_TOUR_REF, "venue_id": DEMO_VENUE_REF,
+                         "title": "Museum highlights",
+                         "join_code": DEMO_JOIN_CODE, "sign_language": "asl"},
+                "position": 1000,
+            })
+
+        wanted = [
                 {"position": 1000, "data": {
                     "ref": "museum-highlights-1",
                     "tour_id": DEMO_TOUR_REF,
@@ -416,35 +451,45 @@ class SetupPage(App):
                     "picture_steps": ["Find exit sign", "Stay with guide", "Walk to exit"],
                     "audio_description": "CHECK: describe where each exit is from this spot, for example the main door behind you and a side door to your left, with the number of steps. CHECK: describe the exit signs, for example a green and white sign with a running person, and say if exits have sound beacons or tactile floor guides. If the alarm sounds, stay where you are and the guide or a staff member will come to you and walk with you to the nearest exit. CHECK: confirm this matches the museum's real evacuation procedure. You can also tap the I need help card at any time and the guide will come to you.",
                 }},
-            ])
-
-        # The tour goes last: it is what marks the demo as loaded, so a run
-        # that failed half way is finished by the next press.
-        await workpeg.add_row(self.t_tours, {
-            "data": {"ref": DEMO_TOUR_REF, "venue_id": DEMO_VENUE_REF,
-                     "title": "Museum highlights",
-                     "join_code": DEMO_JOIN_CODE, "sign_language": "asl"},
-            "position": 1000,
-        })
+        ]
+        self.step = "reading stops"
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        have = [s["data"].get("ref", "") for s in stops]
+        for i in range(len(wanted)):
+            ref = wanted[i]["data"]["ref"]
+            if not (ref in have):
+                self.step = "adding stop " + ref
+                await workpeg.add_row(self.t_stops, wanted[i])
+        self.step = ""
 
     async def set_up(self):
         if self.working:
             return
         self.working = True
+        self.seed_error = ""
+        self.step = "finding tables"
         try:
             await self.find_tables()       # someone may have set up already
+            self.step = "creating tables"
             await self.create_missing()
+            self.step = "checking the demo"
             await self.find_demo()
-            if self.demo_loaded:
-                toast("Tables are ready. The demo tour was already loaded.",
-                      kind="info")
-            else:
+            if not self.demo_loaded:
                 await self.seed_demo()
-                toast("Tables are ready and the demo tour is loaded.",
-                      kind="success")
         except Exception as e:
-            toast(e.message, kind="danger")
+            self.seed_error = f"Set-up stopped while {self.step}: {e.message}"
+        # Read back what the server now holds; that, not the writes, decides
+        # what the page says.
         await self.load()
+        if self.seed_error != "":
+            toast(self.seed_error, kind="danger")
+        elif self.demo_loaded:
+            toast("Tables are ready and the demo tour is loaded.",
+                  kind="success")
+        else:
+            self.seed_error = ("The writes were accepted, but the demo is "
+                               "still incomplete. Press the button again.")
+            toast(self.seed_error, kind="warning")
         self.working = False
 
     # ---- view -------------------------------------------------------------
@@ -501,6 +546,8 @@ class SetupPage(App):
                          f"{self.demo_tours}. Demo stops: {self.demo_stops}, "
                          f"of which draft: {self.demo_drafts}.",
                          variant="muted"),
+                    Text(self.seed_error, tone="danger",
+                         visible=self.seed_error != ""),
                     gap=16,
                 ),
                 variant="card", padding=24,
