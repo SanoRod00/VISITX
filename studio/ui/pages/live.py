@@ -1,4 +1,6 @@
-"""Live tour (/live): the guide's screen for the demo tour, join code DEMO1.
+"""Live tour (/live): the guide's screen for one tour, picked by join code
+(DEMO1 by default; HACK1 is the second demo tour). The join code, the share
+links and the QR code follow the picked tour.
 
 "Start tour" adds a sessions row. Next and Back move current_position on
 that row. Every change is saved in Workpeg first (the record), then sent to
@@ -19,7 +21,7 @@ row's guide_token column is unused and stays "pending".
 """
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Image, Modal, StatusBanner, biz_url, clock, copy, dates, http,
+    Button, Image, Modal, Select, StatusBanner, biz_url, clock, copy, dates, http,
     navigate, on_table_change, route, set_interval, set_title, store, toast,
     workpeg,
 )
@@ -31,7 +33,8 @@ TOURS = "visitx-tours"
 STOPS = "visitx-stops"
 SESSIONS = "visitx-sessions"
 REPLIES = "visitx-replies"
-JOIN_CODE = "DEMO1"
+DEFAULT_CODE = "DEMO1"
+CODE_SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 ROW_WINDOW = 500
 REPLY_WINDOW = 50
 COLLECT_EVERY = 2000       # ms between reply collections
@@ -51,6 +54,8 @@ class LivePage(App):
     t_sessions = State("")
     t_replies = State("")
     tour_ref = State("")
+    code = State("DEMO1", persist=True)  # the picked tour's join code
+    tour_options = State([])   # [{value: join code, label}] for the picker
     tour_title = State("")
     titles = State([])         # stop titles in stop order
     session_id = State(0)      # Workpeg row id of the live session, 0 when none
@@ -121,10 +126,39 @@ class LivePage(App):
             self.error = e.message
         self.loading = False
 
+    def is_code(self, value):
+        """A join code goes into links and the QR code: 4 to 12 letters
+        and digits only."""
+        text = value if value is not None else ""
+        if len(text) < 4 or len(text) > 12:
+            return False
+        for ch in text:
+            if ch not in CODE_SAFE:
+                return False
+        return True
+
+    async def pick_tour(self, value):
+        if value == self.code or self.starting or self.moving or self.ending:
+            return
+        self.code = value
+        self.cloud_note = ""
+        self.loading = True
+        await self.load()
+
     async def load_tour(self):
         tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
-        tour = next((t for t in tours
-                     if t["data"]["join_code"] == JOIN_CODE), None)
+        usable = [t for t in tours
+                  if self.is_code(t["data"].get("join_code", ""))]
+        self.tour_options = [{
+            "value": t["data"]["join_code"],
+            "label": f"{t['data']['title']} ({t['data']['join_code']})",
+        } for t in usable]
+        codes = [t["data"]["join_code"] for t in usable]
+        if not (self.code in codes) and len(codes) > 0:
+            self.code = (DEFAULT_CODE if DEFAULT_CODE in codes
+                         else codes[0])
+        tour = next((t for t in usable
+                     if t["data"]["join_code"] == self.code), None)
         self.no_tour = tour is None
         self.tour_ref = tour["data"]["ref"] if tour is not None else ""
         self.tour_title = tour["data"]["title"] if tour is not None else ""
@@ -204,7 +238,8 @@ class LivePage(App):
             toast(e.message, kind="danger")
         if saved:
             if await self.cloud_start(ref):
-                toast("The tour is live. Visitors can join with DEMO1.",
+                toast(f"The tour is live. Visitors can join with "
+                      f"{self.code}.",
                       kind="success")
         await self.load()
         self.starting = False
@@ -568,9 +603,11 @@ class LivePage(App):
         return Padding(
             Column(
                 PageHeader("Live tour",
-                           "Start the demo tour, move it on, and read "
+                           "Pick a tour, start it, move it on, and read "
                            "visitors' replies.",
-                           Spacer()),
+                           Select(options=self.tour_options, value=self.code,
+                                  on_change=self.pick_tour, label="Tour",
+                                  visible=len(self.tour_options) > 0)),
                 Row(
                     Expanded(Text(self.sign_in_note, tone="danger")),
                     self.sign_in_retry_button(),
@@ -598,11 +635,11 @@ class LivePage(App):
 
     def join_link(self, fmt):
         if fmt == "":
-            return f"{store.visit_base}/join/{JOIN_CODE}"
-        return f"{store.visit_base}/join/{JOIN_CODE}?format={fmt}"
+            return f"{store.visit_base}/join/{self.code}"
+        return f"{store.visit_base}/join/{self.code}?format={fmt}"
 
     def open_visit(self):
-        navigate(biz_url(f"/visit/{JOIN_CODE}"))
+        navigate(biz_url(f"/visit/{self.code}"))
 
     def copy_link(self, fmt, label):
         copy(self.join_link(fmt))
@@ -639,8 +676,8 @@ class LivePage(App):
                 self.share_row("Text", "text"),
                 Row(
                     Image(f"{store.cloud_api}/qr.png?url="
-                          f"{store.visit_base}/join/{JOIN_CODE}",
-                          alt=f"QR code for the join link of {JOIN_CODE}",
+                          f"{store.visit_base}/join/{self.code}",
+                          alt=f"QR code for the join link of {self.code}",
                           width=160, height=160, fit="contain", lazy=False),
                     Expanded(Text("QR code for the plain join link. Print it "
                                   "or show it on a screen. It needs the "
@@ -673,14 +710,14 @@ class LivePage(App):
             )
         elif self.no_tour or len(self.titles) == 0:
             return EmptyState(
-                "map-2", "The demo tour is not loaded",
-                "Load tour DEMO1 and its stops on the Setup page.",
+                "map-2", "This tour is not loaded",
+                "Load the demo tours (DEMO1, HACK1) on the Setup page.",
                 Button("Go to Setup", on_click=self.open_setup),
             )
         elif self.session_id == 0:
             return EmptyState(
                 "broadcast", f"{self.tour_title} is not live",
-                f"Start it, then visitors join with the code {JOIN_CODE}.",
+                f"Start it, then visitors join with the code {self.code}.",
                 self.start_button(),
             )
         else:
@@ -688,7 +725,7 @@ class LivePage(App):
                 Container(
                     Column(
                         Text("Join code", variant="label"),
-                        Text(JOIN_CODE, variant="display"),
+                        Text(self.code, variant="display"),
                         Text("Visitors open VisitX and type this code.",
                              variant="muted"),
                         gap=8, align="center",

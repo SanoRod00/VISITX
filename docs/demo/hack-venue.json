@@ -1,0 +1,76 @@
+{
+  "venue": "Hackathon venue, KG 572 St, Kigali",
+  "tour": "Hackathon room tour",
+  "joinCode": "HACK1",
+  "signLanguage": "bsl",
+  "stops": [
+    {
+      "position": 1,
+      "title": "Welcome",
+      "text": "Welcome to the Workpeg Kigali Tourism Hackathon. This short tour shows you around the room: where teams build, where the judges sit, and how to leave safely.",
+      "simpleText": "Welcome. This tour shows you the room.",
+      "markerId": null,
+      "pictureSteps": [
+        "Stand near the welcome desk.",
+        "Look around the room.",
+        "Your guide will lead you to the next stop."
+      ],
+      "audioDescription": "Stop 1. Welcome. You are standing by the welcome desk, [DESK POSITION]. The desk is a long table at waist height. The room is open, with team tables ahead of you. The floor is flat.",
+      "audioMore": "The welcome desk is where you collect your badge and ask the organisers for help. If you need anything during the event, come back here.",
+      "signText": "Welcome to the hackathon. This tour shows you the room and the exits.",
+      "sensoryNote": "The room can be busy and noisy, with many people talking. A quieter spot is [QUIET SPOT].",
+      "touchNote": "You may touch the desk."
+    },
+    {
+      "position": 2,
+      "title": "Where teams build",
+      "text": "This is where teams build their projects. Each team has a table with laptops, chargers and screens. Please walk slowly between the tables because there are cables on the floor.",
+      "simpleText": "Teams build here. Watch for cables on the floor.",
+      "markerId": null,
+      "pictureSteps": [
+        "Walk slowly between the tables.",
+        "Look down for cables.",
+        "Ask before touching anything on a table."
+      ],
+      "audioDescription": "Stop 2. The build area. Rows of tables are in front of you, [TABLE LAYOUT]. Each table has laptops and screens. Cables run along the floor between the tables, so walk slowly and stay close to your guide.",
+      "audioMore": "Teams have two days to build a tourism project. You may hear typing, quiet talking, and sometimes cheering when something works.",
+      "signText": "Teams build their projects here. Walk slowly. There are cables on the floor.",
+      "sensoryNote": "Bright screens and cables on the floor. Sudden cheering can happen.",
+      "touchNote": "Please ask a team before touching their laptops or devices."
+    },
+    {
+      "position": 3,
+      "title": "The stage and the judges",
+      "text": "This is the stage where teams present to the judges. Each team has a few minutes to show their project. The judges sit at [JUDGES POSITION].",
+      "simpleText": "Teams present here. Judges watch and score.",
+      "markerId": null,
+      "pictureSteps": [
+        "Face the stage.",
+        "Find the judges' table.",
+        "Sit or stand quietly during talks."
+      ],
+      "audioDescription": "Stop 3. The stage. The stage is [STAGE POSITION]. A screen behind it shows the slides. The judges sit at a table [JUDGES POSITION]. During talks, people sit facing the stage.",
+      "audioMore": "Every team presents here at the end of the hackathon, including the team that built this tour.",
+      "signText": "Teams present here. The judges sit at the table and give scores.",
+      "sensoryNote": "Microphones and speakers can be loud. People clap after each talk.",
+      "touchNote": "Please don't touch the stage equipment."
+    },
+    {
+      "position": 4,
+      "title": "Safety, exits and toilets",
+      "text": "Here is how to stay safe. The nearest exit is [EXIT LOCATION]. The toilets are [TOILETS LOCATION]. If there is an alarm, stay calm, follow the organisers and walk to the nearest exit.",
+      "simpleText": "Exit: [EXIT LOCATION]. Toilets: [TOILETS LOCATION]. In an alarm, follow the organisers out.",
+      "markerId": null,
+      "pictureSteps": [
+        "Find the exit sign.",
+        "Know where the toilets are.",
+        "In an alarm, walk out with the group."
+      ],
+      "audioDescription": "Stop 4. Safety. The nearest exit is [EXIT DIRECTIONS FROM THIS SPOT]. The toilets are [TOILETS LOCATION]. If you hear an alarm, stay where you are until a guide or organiser reaches you, then walk out together.",
+      "audioMore": "If you need help at any time, use the \"I need help moving\" reply card in VisitX. Your guide will see it.",
+      "signText": "Follow the exit sign to leave. Toilets are nearby. In an alarm, stay calm and follow the organisers.",
+      "sensoryNote": "Alarms are very loud and may flash. If that is hard for you, tell the guide now.",
+      "touchNote": "You may touch the walls and door handles to find your way."
+    }
+  ]
+}

@@ -18,6 +18,7 @@ from . import signapse
 API_BASE = "https://api.workpeg.com"
 MEDIA_TABLE_NAMESPACE = "visitx-media"
 STOPS_TABLE_NAMESPACE = "visitx-stops"
+TOURS_TABLE_NAMESPACE = "visitx-tours"
 TEST_TOKEN = "test-token"
 PAGE_SIZE = 100
 
@@ -75,6 +76,33 @@ class TablesApi:
             if table.get("namespace") == MEDIA_TABLE_NAMESPACE:
                 return table
         raise GenerationError("The visitx-media table was not found for this business.")
+
+    def tour_sign_language(self, tour_ref):
+        """The sign_language of the visitx-tours row whose ref is tour_ref,
+        or "" when there is no such row or it has none."""
+        query = urlencode({"namespace": TOURS_TABLE_NAMESPACE})
+        tables = self.request(
+            "GET", f"/v1/businesses/{self.business}/tables/?{query}"
+        )
+        table = next(
+            (t for t in tables if t.get("namespace") == TOURS_TABLE_NAMESPACE), None
+        )
+        if table is None or tour_ref == "":
+            return ""
+        offset = 0
+        while True:
+            query = urlencode({"limit": PAGE_SIZE, "offset": offset})
+            rows = self.request(
+                "GET",
+                f"/v1/businesses/{self.business}/tables/{table['uuid']}/rows/?{query}",
+            )
+            for row in rows:
+                row_data = row.get("data", {})
+                if row_data.get("ref") == tour_ref:
+                    return row_data.get("sign_language", "") or ""
+            if len(rows) < PAGE_SIZE:
+                return ""
+            offset += len(rows)
 
     def cached_media(self, table_uuid, stop_ref, media_format, digest):
         """Find a cached asset and whether this stop already references it."""
@@ -279,9 +307,14 @@ def generate_stop(context, payload):
     if stop_ref == "" or text == "":
         return {"skipped": "approved stop needs ref and text"}
 
-    language = payload.get("sign_language", "") or os.getenv("DEFAULT_SIGN_LANGUAGE", "asl")
     dry_run = is_dry_run(context)
     try:
+        # The tour's sign language keys the media (docs/SPEC.md): asl for
+        # DEMO1, bsl for HACK1. The offline test token reads no table.
+        language = payload.get("sign_language", "")
+        if language == "" and context.get("token") != TEST_TOKEN:
+            language = TablesApi(context).tour_sign_language(payload.get("tour_id", ""))
+        language = language or os.getenv("DEFAULT_SIGN_LANGUAGE", "asl")
         planned = planned_media(payload, language)
         if dry_run:
             logging.warning(

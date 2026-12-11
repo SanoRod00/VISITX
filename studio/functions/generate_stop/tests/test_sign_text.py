@@ -15,3 +15,28 @@ def test_empty_sign_text_uses_text(monkeypatch):
     got = sign_media({"text": "The guide's words.", "sign_text": ""}, "asl")
     assert got["cache_hash"] == cache_key("sign", "asl", "sign:signapse", "The guide's words.")
     assert got["content"] == "The guide's words."
+
+
+def test_tour_sign_language_keys_media(monkeypatch):
+    """A stop of a bsl tour is keyed with bsl, read from visitx-tours."""
+    from app import main
+
+    calls = []
+
+    def fake_request(self, method, path, body=None):
+        calls.append(path)
+        if "/tables/?" in path:
+            return [{"namespace": "visitx-tours", "uuid": "tours-uuid"}]
+        return [{"data": {"ref": "museum-highlights", "sign_language": "asl"}},
+                {"data": {"ref": "hackathon-room-tour", "sign_language": "bsl"}}]
+
+    monkeypatch.setattr(main.TablesApi, "request", fake_request)
+    monkeypatch.setenv("DRY_RUN", "true")
+    monkeypatch.setenv("SIGN_PROVIDER", "mock")
+    stop = {"ref": "hackathon-room-tour-1", "tour_id": "hackathon-room-tour",
+            "status": "approved", "text": "Welcome.", "sign_text": "Welcome, signed.",
+            "picture_steps": ["Look"]}
+    got = main.generate_stop({"business": "b", "token": "real"}, stop)
+    sign = next(item for item in got["planned"] if item["format"] == "sign")
+    assert sign["cache_hash"] == main.cache_key("sign", "bsl", "sign:mock", "Welcome, signed.")
+    assert any("tours-uuid" in path for path in calls)

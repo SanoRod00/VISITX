@@ -46,3 +46,8 @@ The seed writes the venue `kigali-heritage-museum`, the tour `museum-highlights`
 (join code `DEMO1`, sign language `asl`) and the stops `museum-highlights-1` to
 `museum-highlights-4`. Every stop starts as `draft`. The stop text is copied into
 `setup.py`, because a peg cannot read `docs/`, so keep both files the same.
+
+The second demo tour, `HACK1` (`docs/demo/hack-venue.json`), is loaded by its own button:
+venue `hackathon-venue`, tour `hackathon-room-tour` (sign language `bsl`), stops
+`hackathon-room-tour-1` to `-4` with `sign_text`, `sensory_note`, `touch_note` and
+`audio_more`. Its `[PLACEHOLDERS]` stay as written until edited on the Stops page.

@@ -126,7 +126,9 @@ What `PUT /studio/tours/:ref` sends per stop, and what `GET /tours/:code` return
 `signText`, `sensoryNote`, `touchNote` and `audioMore` are optional (`""` when unset; from
 the `visitx-stops` columns `sign_text`, `sensory_note`, `touch_note`, `audio_more`).
 `signText` is what is signed instead of `text`: when present it replaces `text` in the sign
-cache key, `sha256("sign" NUL language NUL voice NUL (sign_text or text))`. `sensoryNote`
+cache key, `sha256("sign" NUL language NUL voice NUL (sign_text or text))`. `language` is the
+tour's `sign_language` (`visitx-tours`; the Function reads it by the stop's `tour_id`), so the
+same words in `asl` and `bsl` are different clips. `sensoryNote`
 warns about noise, light or crowds; `touchNote` says what may be touched; `audioMore` is extra
 description for audio listeners.
 
@@ -288,6 +290,18 @@ including a ping, arrives for 20 s:
 - `Access-Control-Allow-Credentials: true`, because the SDK's `http.*` sends credentials
   whenever `auth=` is given. This is safe only because **the cloud sets no cookie and reads
   none**. A test must fail if any route sets a cookie.
+
+## Demo tours
+
+- `DEMO1`: `docs/demo/demo-tour.json`, Kigali Heritage Museum, sign language `asl`. Its sign
+  clips are made with `scripts/make_demo_clips.py`.
+- `HACK1`: `docs/demo/hack-venue.json`, the hackathon room (venue `hackathon-venue`, tour
+  `hackathon-room-tour`, stops `hackathon-room-tour-1` to `-4`), sign language `bsl`. It has no
+  sign clips: its stops show "No sign video yet". Its `[PLACEHOLDERS]` are kept as written and
+  filled in on the Stops page.
+
+Both are copied into `studio/ui/pages/setup.py` (a peg cannot read `docs/`); keep them the same.
+The Live page picks the tour by join code; the join code, share links and QR follow it.
 
 ## Share links
 

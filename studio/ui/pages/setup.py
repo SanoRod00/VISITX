@@ -16,6 +16,12 @@ cloud/media/<key>.mp4 (key: the Function's Signapse sign key); audio and
 picture stay the mock provider's rows. Pressing again updates the sign rows
 and skips the rest.
 
+A third button, "Load HACK1 tour", loads the second demo tour from
+docs/demo/hack-venue.json (the hackathon room, join code HACK1, sign
+language bsl), with its [PLACEHOLDERS] kept for editing on the Stops page.
+"Make HACK1 stops ready" writes its mock audio and picture rows and no sign
+row: there is no HACK1 clip, so its stops say "No sign video yet".
+
 Running it twice is safe: it skips tables that exist and does not add the
 venue, the tour or its stops a second time.
 
@@ -52,12 +58,19 @@ DEMO_VENUE_REF = "kigali-heritage-museum"
 DEMO_TOUR_REF = "museum-highlights"
 DEMO_JOIN_CODE = "DEMO1"
 
+# The second demo tour, from docs/demo/hack-venue.json.
+HACK_VENUE_REF = "hackathon-venue"
+HACK_TOUR_REF = "hackathon-room-tour"
+HACK_JOIN_CODE = "HACK1"
+
 # How many rows one read takes. Far above the demo's needs.
 ROW_WINDOW = 500
 
 # generate_stop (studio/functions/generate_stop/app/main.py):
 # cache_hash = sha256(format NUL language NUL voice NUL text). Mock URLs are
-# {MEDIA_BASE_URL}/mock/{format}/{hash}.{ext}. A stop has no sign_language,
+# {MEDIA_BASE_URL}/mock/{format}/{hash}.{ext}. The language is the tour's
+# sign_language (asl for DEMO1, bsl for HACK1); MOCK_LANGUAGE is only the
+# fallback for a tour without one. A stop has no sign_language,
 # so the Function uses its DEFAULT_SIGN_LANGUAGE, "asl", as does
 # scripts/make_demo_clips.py (demo-tour.json's signLanguage).
 MOCK_LANGUAGE = "asl"
@@ -92,6 +105,11 @@ class SetupPage(App):
     demo_refs = State(0)       # how many of the 4 expected stop refs exist
     demo_ready = State(0)      # of the demo stops, how many are ready
     readying = State(False)
+    readying_tour = State("")  # the tour ref being made ready
+    hack_loaded = State(False)
+    hack_stops = State(0)      # of the 4 HACK1 stop refs, how many exist
+    hack_ready = State(0)      # of those, how many are ready
+    hack_loading = State(False)
     ready_note = State("")
     seed_error = State("")     # the last set-up failure, shown on the page
     step = State("")           # what set-up was doing, for seed_error
@@ -189,6 +207,28 @@ class SetupPage(App):
         # Loaded only when the venue, the tour AND all 4 stops exist.
         self.demo_loaded = (self.demo_venues > 0 and self.demo_tours > 0
                             and self.demo_refs == 4)
+        await self.find_hack()
+
+    async def find_hack(self):
+        self.hack_loaded = False
+        self.hack_stops = 0
+        self.hack_ready = 0
+        if self.t_tours == "" or self.t_stops == "":
+            return
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        tour = any(t["data"].get("join_code", "") == HACK_JOIN_CODE
+                   for t in tours)
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        mine = [s for s in stops
+                if s["data"].get("tour_id", "") == HACK_TOUR_REF]
+        refs = [s["data"].get("ref", "") for s in mine]
+        self.hack_stops = len([
+            r for r in ["hackathon-room-tour-1", "hackathon-room-tour-2",
+                        "hackathon-room-tour-3", "hackathon-room-tour-4"]
+            if r in refs])
+        self.hack_ready = len([
+            s for s in mine if s["data"].get("status", "") == "ready"])
+        self.hack_loaded = tour and self.hack_stops == 4
 
     async def load(self):
         try:
@@ -582,6 +622,147 @@ class SetupPage(App):
                 await workpeg.add_row(self.t_stops, wanted[i])
         self.step = ""
 
+    async def seed_hack(self):
+        """The HACK1 tour from docs/demo/hack-venue.json, like seed_demo:
+        only missing rows are written, so pressing again adds nothing.
+        Every [PLACEHOLDER] is kept as written, for editing on Stops."""
+        self.step = "reading venues"
+        venues = await workpeg.get_rows(self.t_venues, limit=ROW_WINDOW)
+        if not any(v["data"].get("ref", "") == HACK_VENUE_REF
+                   for v in venues):
+            self.step = "adding the HACK1 venue"
+            top = venues[0]["position"] if len(venues) > 0 else 0
+            await workpeg.add_row(self.t_venues, {
+                "data": {"ref": HACK_VENUE_REF,
+                         "name": "Hackathon venue, KG 572 St, Kigali"},
+                "position": top + 1000,
+            })
+
+        self.step = "reading tours"
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        if not any(t["data"].get("join_code", "") == HACK_JOIN_CODE
+                   for t in tours):
+            self.step = "adding the HACK1 tour"
+            top = tours[0]["position"] if len(tours) > 0 else 0
+            await workpeg.add_row(self.t_tours, {
+                "data": {"ref": HACK_TOUR_REF, "venue_id": HACK_VENUE_REF,
+                         "title": "Hackathon room tour",
+                         "join_code": HACK_JOIN_CODE,
+                         "sign_language": "bsl"},
+                "position": top + 1000,
+            })
+
+        wanted = [
+                {"position": 1000, "data": {
+                    "ref": "hackathon-room-tour-1",
+                    "tour_id": HACK_TOUR_REF,
+                    "position": 1,
+                    "title": "Welcome",
+                    "text": "Welcome to the Workpeg Kigali Tourism Hackathon. This short tour shows you around the room: where teams build, where the judges sit, and how to leave safely.",
+                    "simple_text": "Welcome. This tour shows you the room.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Stand near the welcome desk.", "Look around the room.", "Your guide will lead you to the next stop."],
+                    "audio_description": "Stop 1. Welcome. You are standing by the welcome desk, [DESK POSITION]. The desk is a long table at waist height. The room is open, with team tables ahead of you. The floor is flat.",
+                    "sign_text": "Welcome to the hackathon. This tour shows you the room and the exits.",
+                    "sensory_note": "The room can be busy and noisy, with many people talking. A quieter spot is [QUIET SPOT].",
+                    "touch_note": "You may touch the desk.",
+                    "audio_more": "The welcome desk is where you collect your badge and ask the organisers for help. If you need anything during the event, come back here.",
+                }},
+                {"position": 2000, "data": {
+                    "ref": "hackathon-room-tour-2",
+                    "tour_id": HACK_TOUR_REF,
+                    "position": 2,
+                    "title": "Where teams build",
+                    "text": "This is where teams build their projects. Each team has a table with laptops, chargers and screens. Please walk slowly between the tables because there are cables on the floor.",
+                    "simple_text": "Teams build here. Watch for cables on the floor.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Walk slowly between the tables.", "Look down for cables.", "Ask before touching anything on a table."],
+                    "audio_description": "Stop 2. The build area. Rows of tables are in front of you, [TABLE LAYOUT]. Each table has laptops and screens. Cables run along the floor between the tables, so walk slowly and stay close to your guide.",
+                    "sign_text": "Teams build their projects here. Walk slowly. There are cables on the floor.",
+                    "sensory_note": "Bright screens and cables on the floor. Sudden cheering can happen.",
+                    "touch_note": "Please ask a team before touching their laptops or devices.",
+                    "audio_more": "Teams have two days to build a tourism project. You may hear typing, quiet talking, and sometimes cheering when something works.",
+                }},
+                {"position": 3000, "data": {
+                    "ref": "hackathon-room-tour-3",
+                    "tour_id": HACK_TOUR_REF,
+                    "position": 3,
+                    "title": "The stage and the judges",
+                    "text": "This is the stage where teams present to the judges. Each team has a few minutes to show their project. The judges sit at [JUDGES POSITION].",
+                    "simple_text": "Teams present here. Judges watch and score.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Face the stage.", "Find the judges' table.", "Sit or stand quietly during talks."],
+                    "audio_description": "Stop 3. The stage. The stage is [STAGE POSITION]. A screen behind it shows the slides. The judges sit at a table [JUDGES POSITION]. During talks, people sit facing the stage.",
+                    "sign_text": "Teams present here. The judges sit at the table and give scores.",
+                    "sensory_note": "Microphones and speakers can be loud. People clap after each talk.",
+                    "touch_note": "Please don't touch the stage equipment.",
+                    "audio_more": "Every team presents here at the end of the hackathon, including the team that built this tour.",
+                }},
+                {"position": 4000, "data": {
+                    "ref": "hackathon-room-tour-4",
+                    "tour_id": HACK_TOUR_REF,
+                    "position": 4,
+                    "title": "Safety, exits and toilets",
+                    "text": "Here is how to stay safe. The nearest exit is [EXIT LOCATION]. The toilets are [TOILETS LOCATION]. If there is an alarm, stay calm, follow the organisers and walk to the nearest exit.",
+                    "simple_text": "Exit: [EXIT LOCATION]. Toilets: [TOILETS LOCATION]. In an alarm, follow the organisers out.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Find the exit sign.", "Know where the toilets are.", "In an alarm, walk out with the group."],
+                    "audio_description": "Stop 4. Safety. The nearest exit is [EXIT DIRECTIONS FROM THIS SPOT]. The toilets are [TOILETS LOCATION]. If you hear an alarm, stay where you are until a guide or organiser reaches you, then walk out together.",
+                    "sign_text": "Follow the exit sign to leave. Toilets are nearby. In an alarm, stay calm and follow the organisers.",
+                    "sensory_note": "Alarms are very loud and may flash. If that is hard for you, tell the guide now.",
+                    "touch_note": "You may touch the walls and door handles to find your way.",
+                    "audio_more": "If you need help at any time, use the \"I need help moving\" reply card in VisitX. Your guide will see it.",
+                }},
+        ]
+        self.step = "reading stops"
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        have = [s["data"].get("ref", "") for s in stops]
+        top = stops[0]["position"] if len(stops) > 0 else 0
+        for i in range(len(wanted)):
+            ref = wanted[i]["data"]["ref"]
+            if not (ref in have):
+                self.step = "adding stop " + ref
+                top = top + 1000
+                await workpeg.add_row(self.t_stops, {
+                    "data": wanted[i]["data"], "position": top})
+        self.step = ""
+
+    async def load_hack(self):
+        """The "Load HACK1 tour" button: the tables (and the new stop
+        columns, which HACK1 uses) first, then the tour."""
+        if self.working:
+            return
+        self.working = True
+        self.hack_loading = True
+        self.seed_error = ""
+        self.step = "finding tables"
+        try:
+            await self.find_tables()
+            self.step = "creating tables"
+            await self.create_missing()
+            if self.stops_need_fields:
+                self.step = "adding the new stop columns"
+                await self.add_stop_fields()
+            await self.seed_hack()
+        except Exception as e:
+            self.seed_error = f"Loading HACK1 stopped while {self.step}: {e.message}"
+        await self.load()
+        if self.seed_error != "":
+            toast(self.seed_error, kind="danger")
+        elif self.hack_loaded:
+            toast("The HACK1 tour is loaded. Fill in its [PLACEHOLDERS] on "
+                  "the Stops page.", kind="success")
+        else:
+            self.seed_error = ("The writes were accepted, but HACK1 is still "
+                               "incomplete. Press the button again.")
+            toast(self.seed_error, kind="warning")
+        self.hack_loading = False
+        self.working = False
+
     async def set_up(self):
         if self.working:
             return
@@ -621,23 +802,40 @@ class SetupPage(App):
     # ---- demo stops ready without generation -------------------------------
 
     async def make_demo_ready(self):
-        """Mock media rows for each DEMO1 stop, then status ready. Safe to
-        press twice: a media row whose ref exists only has its url brought in
-        line with store.cloud_api, and a stop
-        that is ready is written ready again."""
+        await self.make_ready(DEMO_TOUR_REF, True)
+
+    async def make_hack_ready(self):
+        # No HACK1 sign clip exists (no Signapse credit): no sign rows.
+        await self.make_ready(HACK_TOUR_REF, False)
+
+    async def make_ready(self, tour_ref, with_sign):
+        """Mock media rows for each stop of one demo tour, then status
+        ready. Safe to press twice: a media row whose ref exists only has
+        its url brought in line with store.cloud_api, and a stop that is
+        ready is written ready again. with_sign: point sign at the real
+        clip in cloud/media (DEMO1 only)."""
         if self.working or self.readying:
             return
-        if self.t_stops == "" or self.t_media == "":
+        if self.t_stops == "" or self.t_media == "" or self.t_tours == "":
             toast("Set up the tables first.", kind="warning")
             return
         self.readying = True
+        self.readying_tour = tour_ref
         self.working = True        # hold table events until the end
         self.ready_note = ""
-        self.step = "reading stops"
+        self.step = "reading the tour"
         try:
+            tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+            tour = next((t for t in tours
+                         if t["data"].get("ref", "") == tour_ref), None)
+            language = MOCK_LANGUAGE
+            if tour is not None and tour["data"].get("sign_language",
+                                                     "") != "":
+                language = tour["data"]["sign_language"]
+            self.step = "reading stops"
             stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
             mine = [s for s in stops
-                    if s["data"].get("tour_id", "") == DEMO_TOUR_REF]
+                    if s["data"].get("tour_id", "") == tour_ref]
             self.step = "reading media"
             media = await workpeg.get_rows(self.t_media, limit=ROW_WINDOW)
             have = [m["data"].get("ref", "") for m in media]
@@ -646,7 +844,7 @@ class SetupPage(App):
             for s in mine:
                 d = s["data"]
                 self.step = "making media for " + d.get("ref", "")
-                for row in self.mock_media(d, base):
+                for row in self.mock_media(d, base, language, with_sign):
                     signs = [m for m in media
                              if row["format"] == "sign"
                              and m["data"].get("stop_id", "") == row["stop_id"]
@@ -691,13 +889,15 @@ class SetupPage(App):
             self.ready_note = f"Stopped while {self.step}: {e.message}"
         await self.load()
         if self.ready_note == "":
-            self.ready_note = (f"{self.demo_ready} of {DEMO_STOP_COUNT} "
-                               "stops ready")
+            count = (self.demo_ready if tour_ref == DEMO_TOUR_REF
+                     else self.hack_ready)
+            self.ready_note = f"{count} of {DEMO_STOP_COUNT} stops ready"
             toast(self.ready_note, kind="success")
         else:
             toast(self.ready_note, kind="danger")
         self.working = False
         self.readying = False
+        self.readying_tour = ""
 
     def media_base(self):
         """Where the cloud serves /media: the cloud's origin. The Function's
@@ -707,9 +907,10 @@ class SetupPage(App):
             return api[:len(api) - 7] + "/media"
         return api + "/media"
 
-    def mock_media(self, stop, base):
-        """One stop's media rows: sign for the real demo clip, audio and
-        picture as generate_stop's mock provider writes them."""
+    def mock_media(self, stop, base, language, with_sign):
+        """One stop's media rows: sign for the real demo clip (with_sign),
+        audio and picture as generate_stop's mock provider writes them.
+        language is the tour's sign_language, as in the Function."""
         ref = stop.get("ref", "")
         text = stop.get("text", "")
         out = []
@@ -717,14 +918,15 @@ class SetupPage(App):
         signed = stop.get("sign_text", "")
         if signed == "" or signed is None:
             signed = text
-        sign = self.sha256_text("sign" + NUL + MOCK_LANGUAGE + NUL
-                                + SIGN_VOICE + NUL + signed)
-        out.append(self.media_row(ref, "sign", sign,
-                                  f"{base}/{sign}.mp4", 0))
+        if with_sign:
+            sign = self.sha256_text("sign" + NUL + language + NUL
+                                    + SIGN_VOICE + NUL + signed)
+            out.append(self.media_row(ref, "sign", sign,
+                                      f"{base}/{sign}.mp4", 0))
         spoken = stop.get("audio_description", "")
         if spoken == "" or spoken is None:
             spoken = text
-        audio = self.sha256_text("audio" + NUL + MOCK_LANGUAGE + NUL
+        audio = self.sha256_text("audio" + NUL + language + NUL
                                  + MOCK_AUDIO_VOICE + NUL + spoken)
         out.append(self.media_row(ref, "audio", audio,
                                   f"{base}/mock/audio/{audio}.mp3", 0))
@@ -733,7 +935,7 @@ class SetupPage(App):
             # Same as json.dumps(steps, ensure_ascii=False,
             # separators=(",", ":")) in the Function.
             steps_text = json.dumps(steps)
-            picture = self.sha256_text("picture" + NUL + MOCK_LANGUAGE + NUL
+            picture = self.sha256_text("picture" + NUL + language + NUL
                                        + MOCK_PICTURE_VOICE + NUL + steps_text)
             out.append(self.media_row(ref, "picture", picture,
                                       f"{base}/mock/picture/{picture}.json",
@@ -971,19 +1173,71 @@ class SetupPage(App):
                     Text(self.ready_note, tone="danger",
                          visible=self.ready_note != ""
                          and self.ready_note[:8] == "Stopped "),
+                    Row(
+                        Expanded(Text("Second demo tour HACK1",
+                                      weight="semibold")),
+                        self.hack_tag(),
+                        gap=8, align="center",
+                    ),
+                    Row(
+                        Expanded(Text("Hackathon room tour, sign language "
+                                      "BSL, 4 stops. Its [PLACEHOLDERS] are "
+                                      "for you to fill in on the Stops page.",
+                                      variant="muted")),
+                        self.hack_button(),
+                        gap=16, align="center",
+                    ),
+                    Row(
+                        Expanded(Text(f"{self.hack_ready} of "
+                                      f"{DEMO_STOP_COUNT} stops ready",
+                                      variant="muted")),
+                        self.hack_ready_button(),
+                        gap=16, align="center",
+                        visible=self.hack_loaded,
+                    ),
+                    Text("Writes mock audio and picture rows and sets the "
+                         "HACK1 stops to ready. No sign video: those stops "
+                         "say No sign video yet.",
+                         variant="caption", visible=self.hack_loaded),
                     gap=16,
                 ),
                 variant="card", padding=24,
             )
 
+    def hack_tag(self):
+        if self.hack_loaded:
+            return Tag("Loaded", tone="success", dot=True)
+        else:
+            return Tag("Not loaded", tone="neutral", dot=True)
+
+    def hack_button(self):
+        if self.hack_loading:
+            return Button("Loading HACK1...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Load HACK1 tour", variant="outline-gray",
+                          icon="database-import", on_click=self.load_hack,
+                          visible=not self.hack_loaded and not self.working)
+
+    def hack_ready_button(self):
+        if self.readying_tour == HACK_TOUR_REF:
+            return Button("Making stops ready...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Make HACK1 stops ready (no generation)",
+                          variant="outline-gray", icon="circle-check",
+                          on_click=self.make_hack_ready,
+                          visible=not self.readying)
+
     def ready_button(self):
-        if self.readying:
+        if self.readying_tour == DEMO_TOUR_REF:
             return Button("Making stops ready...", variant="outline-gray",
                           disabled=True)
         else:
             return Button("Make demo stops ready (no generation)",
                           variant="outline-gray", icon="circle-check",
-                          on_click=self.make_demo_ready)
+                          on_click=self.make_demo_ready,
+                          visible=not self.readying)
 
     def tables_tag(self):
         if (len(self.missing) == 0 and self.replies_need_ref
