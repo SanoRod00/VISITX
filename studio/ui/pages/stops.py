@@ -12,10 +12,10 @@ runs again.
 import json
 
 from workpeg.ui import (
-    App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Input, TextInput, TextArea, Video, biz_url, clock, codec, http,
-    navigate, on_table_change, route, set_interval, set_title, store, toast,
-    workpeg,
+    App, State, Padding, Column, Row, Wrap, Spacer, Container, Expanded,
+    Text, Button, Input, TextInput, TextArea, Video, biz_url, clock,
+    codec, http, navigate, on_table_change, route, set_interval, set_title,
+    store, toast, viewport, workpeg,
 )
 
 from components import (
@@ -338,6 +338,9 @@ class StopsPage(App):
         await self.load()
         self.busy_id = 0
 
+    def preview(self, stop_ref):
+        navigate(biz_url(f"/tours/{self.tour_ref}/stops/{stop_ref}"))
+
     def back(self):
         navigate(biz_url("/tours"))
 
@@ -624,10 +627,11 @@ class StopsPage(App):
                     self.header_title(),
                     f"{len(self.stops)} stops: {self.drafts} draft, "
                     f"{self.ready} ready.",
-                    Row(
+                    # Wrap: on a phone the two buttons take two lines.
+                    Wrap(
                         self.publish_button(),
                         self.approve_all_button(),
-                        gap=8, align="center",
+                        spacing=8,
                     ),
                 ),
                 Row(
@@ -756,6 +760,7 @@ class StopsPage(App):
                     gap=16,
                 ),
                 variant="card", padding=24,
+                style={"@compact": {"padding": "var(--space-md)"}},
             )
         else:
             return Container(
@@ -812,33 +817,60 @@ class StopsPage(App):
                          variant="caption",
                          visible=s["data"]["status"] == "approved"),
                     self.sign_video(s),
-                    Row(
-                        Text("Saving...", variant="muted",
-                             visible=self.busy_id == s["id"]),
-                        Spacer(),
-                        Button("Edit", variant="ghost-gray", icon="pencil",
-                               on_click=lambda: self.start_edit(s["id"]),
-                               visible=self.busy_id == 0
-                               and not self.approving_all),
-                        Button("Retry generation", variant="outline-gray",
-                               icon="rotate-clockwise",
-                               on_click=lambda: self.retry_generation(
-                                   s["id"]),
-                               visible=s["data"]["status"] == "approved"
-                               and self.busy_id == 0
-                               and not self.approving_all),
-                        Button("Approve", variant="outline-gray",
-                               icon="check",
-                               on_click=lambda: self.approve(s["id"]),
-                               visible=s["data"]["status"] == "draft"
-                               and self.busy_id == 0
-                               and not self.approving_all),
-                        gap=8, align="center",
-                    ),
+                    self.stop_actions(s),
                     gap=16,
                 ),
                 variant="card", padding=24,
+                style={"@compact": {"padding": "var(--space-md)"}},
             )
+
+    def stop_actions(self, s):
+        if viewport.compact:
+            # On a phone the buttons wrap from the left edge.
+            return Column(
+                Text("Saving...", variant="muted",
+                     visible=self.busy_id == s["id"]),
+                Wrap(
+                    Button("Preview", variant="ghost-gray", icon="eye",
+                           on_click=lambda: self.preview(s["data"]["ref"]),
+                           visible=self.busy_id == 0 and not self.approving_all),
+                    Button("Edit", variant="ghost-gray", icon="pencil",
+                           on_click=lambda: self.start_edit(s["id"]),
+                           visible=self.busy_id == 0 and not self.approving_all),
+                    Button("Retry generation", variant="outline-gray",
+                           icon="rotate-clockwise",
+                           on_click=lambda: self.retry_generation(s["id"]),
+                           visible=s["data"]["status"] == "approved"
+                           and self.busy_id == 0 and not self.approving_all),
+                    Button("Approve", variant="outline-gray", icon="check",
+                           on_click=lambda: self.approve(s["id"]),
+                           visible=s["data"]["status"] == "draft"
+                           and self.busy_id == 0 and not self.approving_all),
+                    spacing=8,
+                ),
+                gap=8,
+            )
+        return Row(
+            Text("Saving...", variant="muted",
+                 visible=self.busy_id == s["id"]),
+            Spacer(),
+            Button("Preview", variant="ghost-gray", icon="eye",
+                   on_click=lambda: self.preview(s["data"]["ref"]),
+                   visible=self.busy_id == 0 and not self.approving_all),
+            Button("Edit", variant="ghost-gray", icon="pencil",
+                   on_click=lambda: self.start_edit(s["id"]),
+                   visible=self.busy_id == 0 and not self.approving_all),
+            Button("Retry generation", variant="outline-gray",
+                   icon="rotate-clockwise",
+                   on_click=lambda: self.retry_generation(s["id"]),
+                   visible=s["data"]["status"] == "approved"
+                   and self.busy_id == 0 and not self.approving_all),
+            Button("Approve", variant="outline-gray", icon="check",
+                   on_click=lambda: self.approve(s["id"]),
+                   visible=s["data"]["status"] == "draft"
+                   and self.busy_id == 0 and not self.approving_all),
+            gap=8, align="center",
+        )
 
     def sign_video(self, s):
         # A player only for a clip the cloud has: never an empty player.
