@@ -4,7 +4,6 @@ import { ArrowRight, TriangleAlert, X } from 'lucide-react';
 import { fetchTour, TourNotFoundError } from '../api';
 import { ForestCutout } from '../components/ForestCutout';
 import { logEvent } from '../engine';
-import { useSettings } from '../state/settings';
 import { useTour } from '../state/tour';
 
 const CHIPS = [
@@ -20,7 +19,6 @@ export function JoinScreen() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { setTour } = useTour();
-  const { format } = useSettings();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const [code, setCode] = useState(params.get('code') ?? '');
@@ -38,7 +36,8 @@ export function JoinScreen() {
       const data = await fetchTour(joinCode);
       setTour(joinCode.trim().toUpperCase(), data);
       logEvent('join', { tourId: data.tour.id });
-      navigate(format ? '/ready' : '/format');
+      // Always confirm the format: a saved one is pre-selected, so it is one tap.
+      navigate('/format');
     } catch (e) {
       setError(
         e instanceof TourNotFoundError

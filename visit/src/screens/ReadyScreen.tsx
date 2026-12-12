@@ -9,7 +9,13 @@ import { useAnnounce } from '../state/announcer';
 import { useSettings } from '../state/settings';
 import { useTour } from '../state/tour';
 
-const toMb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
+// Small packs (picture, captions, text) are a few kB: "0.0 MB" would read as empty.
+const toSize = (bytes: number) =>
+  bytes >= 100_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} kB`;
+
+// Packs already saved during this visit, so coming back here (from Know before you go or
+// Settings) does not download again. Keyed by join code and format.
+const savedPacks = new Map<string, number>();
 
 // V3: saves the trip pack on the phone so the tour works without internet.
 export function ReadyScreen() {
@@ -28,14 +34,26 @@ export function ReadyScreen() {
   useEffect(() => {
     if (!format || !joinCode) return;
     let cancelled = false;
+    const key = `${joinCode}:${format}`;
+    const saved = savedPacks.get(key);
+    if (saved !== undefined && attempt === 0) {
+      setLoaded(saved);
+      setTotal(saved);
+      setDone(true);
+      setFailed(false);
+      return;
+    }
     setDone(false);
     setFailed(false);
+    let packBytes = 0;
     downloadPack(joinCode, format, (l, t) => {
+      packBytes = t;
       if (cancelled) return;
       setLoaded(l);
       setTotal(t);
     })
       .then(() => {
+        savedPacks.set(key, packBytes);
         if (cancelled) return;
         setDone(true);
         announce('Ready. This tour now works without internet.');
@@ -81,7 +99,7 @@ export function ReadyScreen() {
               {title}
             </h1>
             {done && <p>Ready. This tour now works without internet.</p>}
-            {!done && !failed && <p>Downloading your tour{total ? `, ${toMb(total)}` : ''}</p>}
+            {!done && !failed && <p>Downloading your tour{total ? `, ${toSize(total)}` : ''}</p>}
           </div>
 
           {failed ? (
@@ -106,7 +124,7 @@ export function ReadyScreen() {
                 </div>
                 <div className="ready-stat ready-stat-size">
                   <Download aria-hidden="true" size={24} strokeWidth={2} />
-                  <span className="ready-stat-value">{toMb(total)}</span>
+                  <span className="ready-stat-value">{toSize(total)}</span>
                   <span className="ready-stat-label">Saved for offline</span>
                 </div>
               </div>
