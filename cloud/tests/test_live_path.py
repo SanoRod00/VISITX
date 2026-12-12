@@ -72,7 +72,7 @@ def tour_body(fingerprint: str = "f1") -> dict:
 
 
 def read_events(api: str, out: list, opened: threading.Event) -> None:
-    with httpx.stream("GET", f"{api}/tours/DEMO1/live/stream", timeout=30) as response:
+    with httpx.stream("GET", f"{api}/tours/DEMO1/live/stream?format=sign", timeout=30) as response:
         assert response.headers["content-type"].startswith("text/event-stream")
         opened.set()
         event = {}
@@ -155,7 +155,7 @@ def test_publish_start_cue_end(server):
     assert events[0]["data"]["position"] == 1
 
     joined = call("GET", "/studio/sessions/session-1/state", headers=studio).json()
-    assert joined["joined"]["count"] == 1
+    assert joined["joined"] == {"count": 1, "formats": {"sign": 1}}
 
     cued = call("POST", "/studio/sessions/session-1/cue", json={"position": 2}, headers=studio)
     assert cued.status_code == 200

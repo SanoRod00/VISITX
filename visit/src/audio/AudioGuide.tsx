@@ -76,7 +76,8 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
 
   // ---- follow the tour --------------------------------------------------
   useEffect(() => {
-    const following = followTour(joinCode, setSnapshot, api ? { api } : {});
+    // format: the guide's Live page counts phones by format.
+    const following = followTour(joinCode, setSnapshot, { ...(api ? { api } : {}), format: "audio" });
     return () => following.leave();
   }, [joinCode, api]);
 

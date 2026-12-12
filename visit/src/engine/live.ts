@@ -18,6 +18,7 @@ export type SessionOptions = {
   retryStreamMs?: number; // how often to try the stream again: 30000
   silenceMs?: number; // no bytes for this long means the stream is dead: 20000
   useStream?: boolean; // false: poll only (tests, browsers without streams)
+  format?: string; // the format this phone follows, for the guide's count
 };
 
 export type Session = { leave(): void };
@@ -183,7 +184,8 @@ export function joinSession(
     };
     let outcome: "ended" | "not-live" | "failed" = "failed";
     try {
-      const response = await fetch(`${api}/tours/${code}/live/stream`, {
+      const which = options.format ? `?format=${encodeURIComponent(options.format)}` : "";
+      const response = await fetch(`${api}/tours/${code}/live/stream${which}`, {
         headers: { ...TUNNEL_HEADERS, Accept: "text/event-stream" },
         cache: "no-store",
         credentials: "omit",

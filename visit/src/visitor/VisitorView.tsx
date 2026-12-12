@@ -58,10 +58,15 @@ export function VisitorView({ joinCode, initialFormat = null, api }: VisitorView
   const [sending, setSending] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  // Follows again when the format changes, so the guide's Live page counts
+  // this phone under the right format (the last snapshot stays meanwhile).
   useEffect(() => {
-    const following = followTour(joinCode, setSnapshot, api ? { api } : {});
+    const following = followTour(joinCode, setSnapshot, {
+      ...(api ? { api } : {}),
+      ...(format ? { format } : {}),
+    });
     return () => following.leave();
-  }, [joinCode, api]);
+  }, [joinCode, api, format]);
 
   const stop = snapshot?.stop ?? null;
   const position = snapshot?.position ?? null;

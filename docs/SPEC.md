@@ -232,7 +232,7 @@ Auth kinds:
 | `GET /qr.png?url=` | public | none | `200 image/png`: a QR code of `url`, which must be a join link (`http(s)://<host>/join/<CODE>` with an optional `?format=`); `422 not-a-join-link` otherwise; `429` past 120 a minute per address |
 | `GET /tours/:code` | public | none | `200 {"tour": {"ref", "title", "venue", "joinCode", "signLanguage"}, "stops": [published stop], "live": {"position", "status"} \| null}`; `404` |
 | `GET /tours/:code/pack?format=` | public | none | `200 {"files": [{"url", "bytes"}], "totalBytes"}` for that format |
-| `GET /tours/:code/live/stream` | public | none | SSE, below; `404` when no session is live |
+| `GET /tours/:code/live/stream[?format=]` | public | none | SSE, below; `404` when no session is live. `format` (one of the five) is what the phone follows, counted in the Studio's `joined.formats` |
 | `GET /tours/:code/live/state` | public | none | `200 {"position", "status", "seq", "at"}`; the polling fallback; `404` when none is live |
 | `POST /tours/:code/live/replies` | public | `{"visitorId", "cardId"}` or `{"visitorId", "text"}`, plus `"website": ""` (honeypot), header `Idempotency-Key` | `202 {"id"}`, the same id again for a repeated `Idempotency-Key`; `404 not-live`; `422` unknown card or text over 280 chars; `429` rate limit |
 | `POST /stats/events` | public | `{"type", "format", "tourRef", "stopRef"}` | `204` |

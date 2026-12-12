@@ -369,9 +369,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         row = database.session_row(member["business"], ref)
         if row is None:
             raise Problem(404, "session-not-found", "No session with this ref.")
-        joined = hub.count((member["business"], row["tour_ref"])) if row["status"] == "live" else 0
+        live = row["status"] == "live"
+        key = (member["business"], row["tour_ref"])
         return {"position": row["position"], "status": row["status"], "seq": row["seq"],
-                "joined": {"count": joined, "formats": {}}}
+                "joined": {"count": hub.count(key) if live else 0,
+                           "formats": hub.count_formats(key) if live else {}}}
 
     # ---- studio: replies --------------------------------------------------
 
@@ -469,12 +471,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return state_of(live)
 
     @application.get("/api/v1/tours/{join_code}/live/stream")
-    async def live_stream(join_code: str, request: Request) -> StreamingResponse:
+    async def live_stream(join_code: str, request: Request,
+                          format: str = Query(default="", max_length=16)) -> StreamingResponse:
         live = database.live_by_code(join_code)
         if live is None:
             raise Problem(404, "not-live", "No session of this tour is live.")
         key = (live["business_id"], live["tour_ref"])
-        queue = hub.subscribe(key)
+        # ?format= says what the phone follows, for the guide's count by
+        # format; anything else is counted without a format.
+        queue = hub.subscribe(key, format if format in FORMATS else "")
 
         async def events():
             try:
