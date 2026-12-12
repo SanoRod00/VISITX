@@ -40,11 +40,29 @@ export default defineConfig({
         theme_color: "#12355b",
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg}"],
-        // Navigations fall back to the app's index.html, except the pages
-        // of their own and the cloud's routes.
-        navigateFallbackDenylist: [/^\/audio\.html/, /^\/visit\.html/, /^\/api\//, /^\/media\//],
+        // A new build takes over at once: the new worker skips waiting,
+        // claims open pages, and drops the old build's caches.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+        // Pages are never precached, so a phone never shows a stale build:
+        // every navigation asks the network first and uses the last copy
+        // only when offline. Hashed assets stay precached.
+        globPatterns: ["**/*.{js,css,ico,png,svg}"],
+        navigateFallback: null,
         runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === "navigate" &&
+              !url.pathname.startsWith("/api/") &&
+              !url.pathname.startsWith("/media/"),
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "visitx-pages",
+              networkTimeoutSeconds: 5,
+              expiration: { maxEntries: 20 },
+            },
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith("/media/"),
             handler: "CacheFirst",

@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { DEFAULT_API, TUNNEL_HEADERS } from "./engine/index.ts";
 import "./styles.css";
 
 type HealthResponse = { ok: boolean };
@@ -9,11 +10,11 @@ function App() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Same origin by default: the cloud serves this site and /api/ together
-    // (docs/SPEC.md, Hosting), and `npm run dev` proxies /api to it. Set
-    // VITE_API_BASE (an origin, no path) only to reach a cloud elsewhere.
-    const apiBase = import.meta.env.VITE_API_BASE ?? "";
-    fetch(`${apiBase}/api/v1/health`)
+    // The engine's API base and headers: same origin by default (the cloud
+    // serves this site and /api/ together, docs/SPEC.md, Hosting), and the
+    // header that keeps a free ngrok tunnel from answering with its warning
+    // page. VITE_VISITX_API reaches a cloud elsewhere.
+    fetch(`${DEFAULT_API}/health`, { headers: TUNNEL_HEADERS, cache: "no-store", credentials: "omit" })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Health check failed (${response.status})`);
         return (await response.json()) as HealthResponse;
