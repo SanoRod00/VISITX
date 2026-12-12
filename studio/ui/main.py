@@ -15,6 +15,7 @@ from components import EmptyState, ErrorState, LoadingState
 from pages.home import HomePage
 from pages.tours import ToursPage
 from pages.stops import StopsPage
+from pages.preview import PreviewPage
 from pages.live import LivePage
 from pages.visit import VisitPage
 from pages.not_found import NotFoundPage
@@ -87,6 +88,7 @@ class Main(Router):
             Route("/", HomePage),
             Route("/tours", ToursPage),
             Route("/tours/[ref]/stops", StopsPage),
+            Route("/tours/[ref]/stops/[stop]", PreviewPage),
             Route("/new", CreatePage),
             Route("/impact", ImpactPage),
             Route("/live", LivePage),
