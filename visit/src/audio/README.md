@@ -99,3 +99,10 @@ Each part needs the person's tap before it can start, as above.
 
 The speech, sound, Wake Lock and earphone buttons can only be checked on a
 real device.
+
+## The journey
+
+The guide shares `src/visitor/journey.ts` and `Progress.tsx` with the visitor page: the
+numbered progress steps, Previous stop / Next stop (the stop is read aloud, without the cue
+sound), "Back to live stop", the waiting and finished screens, and the self-guided mode when no
+guide is live. A cue from the guide always returns to the live stop with its earcon.
