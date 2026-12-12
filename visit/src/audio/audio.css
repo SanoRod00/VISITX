@@ -71,7 +71,20 @@
   min-height: 3.5rem;
 }
 .vx-audio-reader input { width: 1.75rem; height: 1.75rem; margin: 0; }
-.vx-audio-live { font-weight: 600; }
+/* The announcement region: read by screen readers, never seen, so the stop
+   text is not shown twice. Standard visually-hidden ("sr-only") rule. */
+.vx-audio-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 .vx-audio-note { margin-top: 1rem; }
 @media (prefers-reduced-motion: reduce) {
   .vx-audio *, .vx-audio *::before, .vx-audio *::after {

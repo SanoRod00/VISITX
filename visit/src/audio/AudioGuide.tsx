@@ -116,10 +116,15 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
   }, []);
 
   // The live region changes once per stop (or when the reader changes),
-  // so a screen reader hears each stop once.
+  // so a screen reader hears each stop once. The region is always in the
+  // page; it is emptied first and filled a moment later, so the new text is
+  // always a change a screen reader notices, even if it matches the old.
   useEffect(() => {
     if (!script) return;
-    setLiveText(reader === "visitx" ? script.announce : script.full);
+    const text = reader === "visitx" ? script.announce : script.full;
+    setLiveText("");
+    const timer = setTimeout(() => setLiveText(text), 150);
+    return () => clearTimeout(timer);
   }, [cueKey, reader]);
 
   useEffect(() => {
