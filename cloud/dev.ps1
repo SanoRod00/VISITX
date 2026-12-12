@@ -3,6 +3,9 @@
 # (gitignored). The Studio page is https, so the cloud must be too.
 #   .\dev.ps1 cert   makes the certificate (once; needs mkcert)
 #   .\dev.ps1        serves
+#   .\dev.ps1 tunnel serves, and ALSO plain http on 127.0.0.1:8788 (local
+#                    only) for a tunnel such as ngrok to forward to:
+#                    ngrok http 8788
 #   .\dev.ps1 test   runs the tests
 param([string]$what = "serve")
 Set-Location $PSScriptRoot
@@ -32,5 +35,7 @@ if ($what -eq "test") {
         Write-Error "No certificate in cloud/certs. Run .\dev.ps1 cert first."
         exit 1
     }
-    & $python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8787 --ssl-certfile $cert --ssl-keyfile $key
+    $serve = @("-m", "app.serve", "--port", "8787", "--cert", $cert, "--key", $key)
+    if ($what -eq "tunnel") { $serve += @("--tunnel-port", "8788") }
+    & $python @serve
 }

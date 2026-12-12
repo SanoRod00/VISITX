@@ -494,7 +494,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return StreamingResponse(
             events(),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            # No proxy (a tunnel, nginx) may hold events back or compress
+            # them: no-transform and X-Accel-Buffering: no.
+            headers={"Cache-Control": "no-cache, no-store, no-transform",
+                     "X-Accel-Buffering": "no"},
         )
 
     application.mount("/media", StaticFiles(directory=settings.media_path), name="media")

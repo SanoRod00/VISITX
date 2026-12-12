@@ -12,7 +12,12 @@ C:\Users\mpano\AppData\Local\Python\pythoncore-3.14-64\python.exe -m venv .venv
 Copy-Item .env.example .env
 .\dev.ps1 cert    # once: a mkcert certificate for localhost in cloud/certs/
 .\dev.ps1         # serves https://localhost:8787
+.\dev.ps1 tunnel  # the same, and ALSO http://127.0.0.1:8788 (local only) for a tunnel
 ```
+
+For phones: run `.\dev.ps1 tunnel`, then in a second window `ngrok http 8788`, and paste
+ngrok's https address into **Public address** on the Studio's Live page. One process serves
+both ports, so a cue sent from the Studio (8787) reaches phones on the tunnel (8788).
 
 The Studio page is https, so the cloud serves https too: `dev.ps1 cert` runs
 `mkcert -install` and writes `certs/localhost.pem` and `certs/localhost-key.pem`

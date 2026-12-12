@@ -350,8 +350,14 @@ text), shows `sensory_note` and `touch_note`, and its reply cards add a `visitx-
 ## Hosting
 
 - Local: `cloud/dev.ps1` serves `https://localhost:8787` with a mkcert certificate in
-  `cloud/certs/` (gitignored), because the dev Studio page is https. `store.cloud_api` is
-  `https://localhost:8787/api/v1` until the ngrok domain is set.
+  `cloud/certs/` (gitignored), because the dev Studio page is https. `store.cloud_api` stays
+  `https://localhost:8787/api/v1`.
+- Phones: `cloud/dev.ps1 tunnel` ALSO listens on plain `http://127.0.0.1:8788` (local only)
+  in the same process, so the same live hub serves both; a tunnel (`ngrok http 8788`)
+  forwards to it and never meets the mkcert certificate. Its `X-Forwarded-*` headers are
+  trusted on that port only. Phones open the tunnel's https address, pasted on the Live page
+  as the Public address. The live stream is sent with `Cache-Control: no-cache, no-store,
+  no-transform` and `X-Accel-Buffering: no`, so no proxy holds events back.
 - Development: one FastAPI process serves `/api/v1/*`, `/media/*` and the built `visit/dist` at
   `/` (`VISIT_DIST`, default `../visit/dist`). A path that is not a file there gets `index.html`
   (the SPA fallback, `no-cache`), except under `/api/` and `/media/`, which answer `404`
