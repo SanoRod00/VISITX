@@ -1,0 +1,5 @@
+{
+  "tours": [
+    { "id": "t1", "title": "Gorilla trek briefing", "venue": "Volcanoes demo", "joinCode": "GOR1", "stopCount": 4, "readyCount": 4 }
+  ]
+}
