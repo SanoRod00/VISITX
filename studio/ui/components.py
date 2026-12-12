@@ -6,7 +6,7 @@ and tokens: change the look by changing a variant, not by adding style=.
 """
 from workpeg.ui import (
     Component, Center, Column, Container, Expanded, Icon, Row, Spinner, Tag,
-    Text,
+    Text, viewport,
 )
 
 
@@ -19,6 +19,17 @@ class PageHeader(Component):
         self.action = action
 
     def build(self):
+        if viewport.compact:
+            # A phone has no room beside the words: the action goes under them.
+            return Column(
+                Column(
+                    Text(self.title, variant="heading"),
+                    Text(self.subtitle, variant="muted"),
+                    gap=4,
+                ),
+                Row(self.action),
+                gap=16,
+            )
         return Row(
             Expanded(
                 Column(
@@ -107,7 +118,8 @@ class StatCard(Component):
                 Text(self.detail, variant="muted"),
                 gap=4,
             ),
-            variant="card", padding=24, width=240,
+            variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}}, width=240,
         )
 
 

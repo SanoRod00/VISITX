@@ -1725,6 +1725,7 @@ class SetupPage(App):
                     gap=16,
                 ),
                 variant="card", padding=24,
+                style={"@compact": {"padding": "var(--space-md)"}},
             )
 
     def hack_tag(self):

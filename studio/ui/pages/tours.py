@@ -2,9 +2,9 @@
 code and how many of its stops are ready. Each row opens the tour's stop
 review. Tables are created on the Setup page, never here."""
 from workpeg.ui import (
-    App, State, Padding, Column, Row, Spacer, Text, Button, Table,
+    App, State, Padding, Column, Row, Spacer, Container, Text, Button, Table,
     TableHeader, TableRow, TableCell, biz_url, navigate, on_table_change,
-    set_title, store, workpeg,
+    set_title, store, viewport, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -129,6 +129,34 @@ class ToursPage(App):
                 "Make one from your talk, or load the demo tours on the "
                 "Setup page.",
                 Button("New tour", icon="plus", on_click=self.open_new),
+            )
+        elif viewport.compact:
+            # Five columns crush on a phone: one card per tour, with its
+            # action on its own line.
+            return Column(
+                *[Container(
+                    Column(
+                        Text(t["title"], variant="heading"),
+                        Text(t["venue"], variant="muted"),
+                        Row(
+                            Text(t["code"], variant="code"),
+                            Text(f"{t['ready']} of {t['stops']} stops ready",
+                                 variant="muted"),
+                            gap=16, align="center",
+                        ),
+                        Row(
+                            Button("Review stops", variant="outline-gray",
+                                   icon="chevron-right",
+                                   icon_position="right",
+                                   on_click=lambda: self.open_stops(
+                                       t["ref"])),
+                        ),
+                        gap=8,
+                    ),
+                    variant="card", padding=16,
+                ) for t in self.tours],
+                self.footer(),
+                gap=16,
             )
         else:
             return Table(
