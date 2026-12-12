@@ -271,7 +271,9 @@ class StopsPage(App):
             return Column(
                 *[Container(
                     Row(
-                        Text(f"{s['position']}", variant="title"),
+                        # A fixed width, so every stop's text starts at the same edge.
+                        Container(Text(f"{s['position']}", variant="title"),
+                                  width=32),
                         Expanded(Column(
                             Wrap(
                                 Text(s.get("title", ""), variant="heading"),
@@ -313,6 +315,7 @@ class StopsPage(App):
                         gap=16, align="start",
                     ),
                     variant="card", padding=24,
+                    style={"@compact": {"padding": "var(--space-md)"}},
                   ) for s in self.stops],
                 gap=16,
             )
