@@ -52,8 +52,16 @@ def main() -> int:
         if args.dry_run:
             print(f"would generate {stop['position']}: {target.name}")
             continue
-        result = signapse.generate(text)
-        content = result.file_bytes if result.file_bytes else signapse.download(result.url)
+        try:
+            result = signapse.generate(text)
+            content = result.file_bytes if result.file_bytes else signapse.download(result.url)
+        except signapse.SignapseDownloadError as error:
+            # Generated, maybe paid for, but not fetched: never generate it again here.
+            print(f"stop {stop['position']}: generated but not downloaded. {error}", file=sys.stderr)
+            return 1
+        except signapse.SignapseError as error:
+            print(f"stop {stop['position']}: {error}", file=sys.stderr)
+            return 2 if " 402" not in str(error) else 402
         target.write_bytes(content)
         print(f"saved {stop['position']}: {target.name}")
     return 0

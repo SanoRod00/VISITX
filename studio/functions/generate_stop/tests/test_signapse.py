@@ -18,7 +18,7 @@ class SignapseTests(unittest.TestCase):
     def test_url_response_uses_exact_generate_body_and_reuses_token(self):
         calls = []
 
-        def fake_request(method, url, body, headers):
+        def fake_request(method, url, body, headers, timeout=None):
             calls.append((method, url, body, headers))
             if url == signapse.TOKEN_URL:
                 return signapse.Response(200, {"Content-Type": "application/json"}, b'{"access_token":"recorded-token","expires_in":3600}')
@@ -130,7 +130,7 @@ class SignapseTests(unittest.TestCase):
         location = "https://storage.example/videos/clip.mp4?X-Signature=secret-signature"
         calls = []
 
-        def fake_request(method, url, body, headers):
+        def fake_request(method, url, body, headers, timeout=None):
             calls.append((method, url, dict(headers)))
             if url == signapse.TOKEN_URL:
                 return signapse.Response(200, {"Content-Type": "application/json"}, b'{"access_token":"recorded-token","expires_in":3600}')
@@ -161,7 +161,7 @@ class SignapseTests(unittest.TestCase):
         ])
         seen = []
 
-        def fake_request(method, url, body, headers):
+        def fake_request(method, url, body, headers, timeout=None):
             seen.append(dict(headers))
             return next(answers)
 
@@ -195,6 +195,84 @@ class SignapseTests(unittest.TestCase):
             self.assertEqual(signapse.download("https://storage.example/v.mp4"), b"video")
         self.assertEqual(len(sent), 1)
         self.assertNotIn("authorization", sent[0])
+
+    def test_download_retries_with_backoff_then_curl_and_never_regenerates(self):
+        location = "https://storage.example/videos/clip.mp4?X-Signature=secret-signature"
+        calls = []
+
+        def fake_request(method, url, body, headers, timeout=None):
+            calls.append((method, url, timeout))
+            if url == signapse.TOKEN_URL:
+                return signapse.Response(200, {"Content-Type": "application/json"}, b'{"access_token":"recorded-token","expires_in":3600}')
+            if url == signapse.GENERATE_URL:
+                return signapse.Response(303, {"Location": location}, b"")
+            raise signapse.URLError(TimeoutError("handshake timed out"))
+
+        curl_urls = []
+
+        def fake_curl(url):
+            curl_urls.append(url)
+            return signapse.Response(200, {"Content-Type": "video/mp4"}, b"curl-mp4")
+
+        with patch.dict(os.environ, self.environment, clear=False), patch.object(signapse, "_request", fake_request), \
+                patch.object(signapse, "_curl_get", fake_curl), patch.object(signapse.time, "sleep") as sleep, \
+                self.assertLogs(level="WARNING") as logs:
+            result = signapse.generate("A short museum stop.")
+
+        self.assertEqual(result.file_bytes, b"curl-mp4")
+        self.assertEqual(len([c for c in calls if c[1] == signapse.GENERATE_URL]), 1)
+        downloads = [c for c in calls if c[1] == location]
+        self.assertEqual(len(downloads), 4)
+        self.assertTrue(all(c[2] == signapse.DOWNLOAD_TIMEOUT_SECONDS for c in downloads))
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 5, 10])
+        self.assertEqual(curl_urls, [location])
+        logged = "\n".join(logs.output)
+        self.assertIn("storage.example", logged)
+        self.assertNotIn("secret-signature", logged)
+        self.assertNotIn("/videos/clip.mp4", logged)
+
+    def test_download_failure_is_a_download_error_without_the_url(self):
+        location = "https://storage.example/v.mp4?sig=secret-signature"
+
+        def fake_request(method, url, body, headers, timeout=None):
+            raise signapse.URLError(TimeoutError("timed out"))
+
+        def fake_curl(url):
+            raise signapse.SignapseDownloadError(f"Signapse result download failed from host {signapse._host(url)} with curl (exit 28).")
+
+        with patch.object(signapse, "_request", fake_request), patch.object(signapse, "_curl_get", fake_curl), \
+                patch.object(signapse.time, "sleep"), self.assertLogs(level="WARNING"):
+            with self.assertRaises(signapse.SignapseDownloadError) as caught:
+                signapse.download(location)
+        self.assertNotIn("secret-signature", str(caught.exception))
+        self.assertIn("storage.example", str(caught.exception))
+
+    def test_curl_fallback_sends_no_authorization(self):
+        seen = []
+
+        class Done:
+            returncode = 0
+
+        def fake_run(args, **kwargs):
+            seen.append(args)
+            head = args[args.index("-D") + 1]
+            out = args[args.index("-o") + 1]
+            with open(head, "wb") as f:
+                f.write(b"HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\n\r\n")
+            with open(out, "wb") as f:
+                f.write(b"curl-bytes")
+            return Done()
+
+        signapse._token_value = "recorded-token"
+        with patch.object(signapse.shutil, "which", lambda name: "curl.exe"), \
+                patch.object(signapse.subprocess, "run", fake_run):
+            response = signapse._curl_get("https://storage.example/v.mp4")
+        self.assertEqual((response.status, response.body), (200, b"curl-bytes"))
+        self.assertEqual(response.headers["Content-Type"], "video/mp4")
+        joined = " ".join(seen[0])
+        self.assertNotIn("Authorization", joined)
+        self.assertNotIn("recorded-token", joined)
+        self.assertNotIn("-L", seen[0])
 
     def test_redirects_are_not_followed_by_urllib(self):
         handlers = [type(handler).__name__ for handler in signapse._opener.handlers]
