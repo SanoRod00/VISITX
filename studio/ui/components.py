@@ -90,6 +90,27 @@ class ErrorState(Component):
         )
 
 
+class StatCard(Component):
+    """One counter on the Impact page: a label, a big number and a line
+    under it (Teta's Impact design)."""
+
+    def __init__(self, label, value, detail):
+        self.label = label
+        self.value = value
+        self.detail = detail
+
+    def build(self):
+        return Container(
+            Column(
+                Text(self.label, variant="label"),
+                Text(self.value, variant="display", weight="bold"),
+                Text(self.detail, variant="muted"),
+                gap=4,
+            ),
+            variant="card", padding=24, width=240,
+        )
+
+
 class StopStatusTag(Component):
     """A stop's status as a labelled, toned Tag: Draft, Approved or Ready.
 

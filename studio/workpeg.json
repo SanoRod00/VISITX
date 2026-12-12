@@ -1,6 +1,9 @@
 {
   "namespace": "visitx",
   "sdk": "0.176.0",
+  "scopes": [
+    "files"
+  ],
   "function": {
     "entrypoint": "app.main:main"
   },

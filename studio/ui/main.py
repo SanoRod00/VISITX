@@ -19,6 +19,8 @@ from pages.live import LivePage
 from pages.visit import VisitPage
 from pages.not_found import NotFoundPage
 from pages.setup import SetupPage
+from pages.create import CreatePage
+from pages.impact import ImpactPage
 
 
 class Landing(App):
@@ -85,6 +87,8 @@ class Main(Router):
             Route("/", HomePage),
             Route("/tours", ToursPage),
             Route("/tours/[ref]/stops", StopsPage),
+            Route("/new", CreatePage),
+            Route("/impact", ImpactPage),
             Route("/live", LivePage),
             Route("/visit/[code]", VisitPage),
             Route("/setup", SetupPage),
