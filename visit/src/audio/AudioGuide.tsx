@@ -1,0 +1,347 @@
+// AudioGuide: the blind visitor's audio guide for one tour.
+//
+// It follows the tour with the engine and, on each new stop: plays the
+// "new stop" earcon, vibrates once, then reads "Stop N of M. <title>.", the
+// audio description and the touch note. Visitors who use their own screen
+// reader choose "My screen reader": VisitX stays silent and the live region
+// carries the whole description instead.
+//
+// Everything the cloud sends is shown as React text, never as markup.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { followTour, sendReply, type LinkStatus, type Snapshot } from "../engine/index.ts";
+import { Earcons } from "./earcons.ts";
+import { Keepalive } from "./keepalive.ts";
+import { stopScript, type StopScript } from "./script.ts";
+import { MAX_RATE, MIN_RATE, Speaker, speechSupported, type SpeakerState } from "./speech.ts";
+import { readSetting, writeSetting } from "./storage.ts";
+import "./audio.css";
+
+export type Reader = "visitx" | "screenreader";
+
+export type AudioGuideProps = {
+  joinCode: string;
+  /** The cloud API base; the engine's default (same origin) when omitted. */
+  api?: string;
+  /** The language the stops are written in, for the voice: "en" by default. */
+  lang?: string;
+};
+
+const RATE_KEY = "visitx.audio.rate";
+const READER_KEY = "visitx.audio.reader";
+
+/** The audio guide's reply cards (docs/demo/reply-cards.json). */
+const CARDS = [
+  { id: "describe-again", label: "Please describe again" },
+  { id: "help-moving", label: "I need help moving" },
+  { id: "can-touch", label: "Can I touch it?" },
+] as const;
+
+function savedRate(): number {
+  const value = Number(readSetting(RATE_KEY, "1"));
+  return Number.isFinite(value) ? Math.min(MAX_RATE, Math.max(MIN_RATE, value)) : 1;
+}
+
+function savedReader(): Reader {
+  if (!speechSupported()) return "screenreader";
+  return readSetting(READER_KEY, "visitx") === "screenreader" ? "screenreader" : "visitx";
+}
+
+export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
+  const speaker = useRef<Speaker | null>(null);
+  const earcons = useRef<Earcons | null>(null);
+  const keepalive = useRef<Keepalive | null>(null);
+  if (!speaker.current) speaker.current = new Speaker(lang);
+  if (!earcons.current) earcons.current = new Earcons();
+  if (!keepalive.current) keepalive.current = new Keepalive();
+
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [started, setStarted] = useState(false);
+  const [speaking, setSpeaking] = useState<SpeakerState>("idle");
+  const [rate, setRate] = useState(savedRate);
+  const [reader, setReader] = useState<Reader>(savedReader);
+  const [liveText, setLiveText] = useState("");
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState("");
+  const [showMore, setShowMore] = useState(false);
+
+  const startedRef = useRef(false);
+  const readerRef = useRef(reader);
+  const scriptRef = useRef<StopScript | null>(null);
+  const cueRef = useRef(0); // bumps on every cue: a stale cue never speaks
+  const lastCueKey = useRef("");
+  const lastStatus = useRef<LinkStatus | "loading">("loading");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moreRef = useRef<HTMLParagraphElement>(null);
+  readerRef.current = reader;
+
+  // ---- follow the tour --------------------------------------------------
+  useEffect(() => {
+    const following = followTour(joinCode, setSnapshot, api ? { api } : {});
+    return () => following.leave();
+  }, [joinCode, api]);
+
+  useEffect(() => {
+    const s = speaker.current!;
+    s.rate = rate;
+    s.onState = (state) => {
+      setSpeaking(state);
+      keepalive.current?.setPlaying(state === "speaking");
+    };
+    return () => {
+      s.onState = () => undefined;
+    };
+  }, [rate]);
+
+  useEffect(() => () => {
+    speaker.current?.cancel();
+    keepalive.current?.stop();
+  }, []);
+
+  const stop = snapshot?.stop ?? null;
+  const position = snapshot?.position ?? null;
+  const total = snapshot?.tour?.stops.length ?? 0;
+  const script = stop && position ? stopScript(stop, position, total) : null;
+  scriptRef.current = script;
+  const cueKey = script ? `${position}|${stop?.ref}` : "";
+
+  /** The new-stop sequence: earcon, one vibration, then the words. */
+  const playCue = useCallback(async (words: StopScript) => {
+    const cue = ++cueRef.current;
+    speaker.current!.cancel(); // a new cue always stops the old words
+    setShowMore(false);
+    await earcons.current!.newStop();
+    if (cue !== cueRef.current) return; // another cue came during the chime
+    navigator.vibrate?.(200);
+    if (readerRef.current === "visitx") speaker.current!.speak(words.parts);
+  }, []);
+
+  // The live region changes once per stop (or when the reader changes),
+  // so a screen reader hears each stop once.
+  useEffect(() => {
+    if (!script) return;
+    setLiveText(reader === "visitx" ? script.announce : script.full);
+  }, [cueKey, reader]);
+
+  useEffect(() => {
+    if (!cueKey || cueKey === lastCueKey.current) return;
+    lastCueKey.current = cueKey;
+    if (startedRef.current && scriptRef.current) void playCue(scriptRef.current);
+  }, [cueKey, playCue]);
+
+  // The end of the tour, said once.
+  const ended = snapshot?.ended ?? false;
+  useEffect(() => {
+    if (!ended) return;
+    setLiveText("The tour has ended.");
+    if (startedRef.current && readerRef.current === "visitx") {
+      speaker.current!.speak(["The tour has ended. Thank you for listening."]);
+    }
+  }, [ended]);
+
+  // Connection earcons, driven by the engine's link status.
+  const status = snapshot?.status ?? "loading";
+  useEffect(() => {
+    const before = lastStatus.current;
+    lastStatus.current = status;
+    if (!startedRef.current || before === status) return;
+    if (status === "offline") {
+      void earcons.current!.connectionLost();
+      setNote("Connection lost. VisitX keeps trying; the last stop stays.");
+    } else if (before === "offline") {
+      void earcons.current!.backOnline();
+      setNote("Back online.");
+    }
+  }, [status]);
+
+  // ---- actions ------------------------------------------------------------
+  const pause = useCallback(() => speaker.current!.pause(), []);
+  const resume = useCallback(() => {
+    const s = speaker.current!;
+    if (s.state === "paused") s.resume();
+    else if (s.state === "idle") s.replay();
+  }, []);
+
+  /** The current stop again: spoken, or re-announced for a screen reader. */
+  const replay = useCallback(() => {
+    const words = scriptRef.current;
+    if (!words) return;
+    if (readerRef.current === "visitx") {
+      speaker.current!.speak(words.parts);
+    } else {
+      setLiveText("");
+      setTimeout(() => setLiveText(words.full), 150);
+    }
+  }, []);
+
+  async function start() {
+    // Everything that needs a person's tap happens inside this tap.
+    earcons.current!.unlock();
+    speaker.current!.unlock(readerRef.current === "visitx" ? "Listening started." : " ");
+    startedRef.current = true;
+    setStarted(true);
+    await keepalive.current!.start(snapshot?.tour?.tour.title ?? "VisitX tour", {
+      play: resume,
+      pause,
+      replay,
+    });
+    headingRef.current?.focus();
+    if (scriptRef.current) {
+      lastCueKey.current = cueKey;
+      void playCue(scriptRef.current);
+    }
+  }
+
+  function changeRate(step: number) {
+    const next = Math.min(MAX_RATE, Math.max(MIN_RATE, Math.round((rate + step) * 10) / 10));
+    setRate(next);
+    writeSetting(RATE_KEY, String(next));
+    speaker.current!.setRate(next);
+    setNote(`Speed ${next.toFixed(1)}`);
+  }
+
+  function changeReader(next: Reader) {
+    setReader(next);
+    writeSetting(READER_KEY, next);
+    if (next === "screenreader") speaker.current!.cancel();
+  }
+
+  function moreDetail() {
+    if (!script?.more) return;
+    setShowMore(true);
+    if (reader === "visitx") speaker.current!.speak([script.more]);
+    else setTimeout(() => moreRef.current?.focus(), 0);
+  }
+
+  async function reply(card: (typeof CARDS)[number]) {
+    if (sending) return;
+    if (card.id === "describe-again") replay(); // heard at once, and the guide is told
+    setSending(card.id);
+    try {
+      await sendReply(joinCode, { cardId: card.id }, api ? { api } : {});
+      void earcons.current!.replySent();
+      setNote(`Sent to your guide: ${card.label}`);
+    } catch (error) {
+      const problem = error as { status?: number; message?: string };
+      const why =
+        problem.status === 404
+          ? "the tour is not live right now"
+          : (problem.message ?? "it could not be sent");
+      setNote(`Not sent: ${why}.`);
+      if (readerRef.current === "visitx" && card.id !== "describe-again") {
+        speaker.current!.speak([`Your reply was not sent.`]);
+      }
+    }
+    setSending("");
+  }
+
+  // ---- view -------------------------------------------------------------
+  const title = snapshot?.tour?.tour.title ?? "VisitX audio guide";
+  let situation = "Loading the tour…";
+  if (snapshot?.error) situation = snapshot.error;
+  else if (ended) situation = "The tour has ended.";
+  else if (snapshot?.tour && !stop) situation = "Waiting for the guide to start.";
+
+  return (
+    <main className="vx-audio" lang={lang}>
+      <h1 ref={headingRef} tabIndex={-1}>{title}</h1>
+
+      {/* Polite: heard after the person's own speech or keys. */}
+      <p className="vx-audio-live" aria-live="polite" aria-atomic="true">{liveText}</p>
+
+      {!started && (
+        <button type="button" className="vx-audio-start" onClick={() => void start()}>
+          Tap to start listening
+        </button>
+      )}
+      {!speechSupported() && (
+        <p className="vx-audio-note">
+          This browser cannot read aloud. Your own screen reader reads each stop instead.
+        </p>
+      )}
+
+      <section aria-labelledby="vx-audio-stop">
+        <h2 id="vx-audio-stop">
+          {script ? `Stop ${position} of ${total}: ${stop?.title}` : situation}
+        </h2>
+        {script && (
+          <>
+            <p>{(stop?.audioDescription ?? "").trim() || stop?.text}</p>
+            {stop?.touchNote && <p><strong>Touch:</strong> {stop.touchNote}</p>}
+            {stop?.sensoryNote && <p><strong>Sensory note:</strong> {stop.sensoryNote}</p>}
+            {showMore && script.more && (
+              <p ref={moreRef} tabIndex={-1}><strong>More detail:</strong> {script.more}</p>
+            )}
+          </>
+        )}
+      </section>
+
+      {started && (
+        <section aria-label="Listening controls" className="vx-audio-controls">
+          {reader === "visitx" && (
+            <button
+              type="button"
+              onClick={speaking === "speaking" ? pause : resume}
+              disabled={!script}
+            >
+              {speaking === "speaking" ? "Pause" : speaking === "paused" ? "Resume" : "Play"}
+            </button>
+          )}
+          <button type="button" onClick={replay} disabled={!script}>Replay stop</button>
+          {reader === "visitx" && (
+            <>
+              <button type="button" onClick={() => changeRate(-0.1)} disabled={rate <= MIN_RATE}>
+                Slower
+              </button>
+              <button type="button" onClick={() => changeRate(0.1)} disabled={rate >= MAX_RATE}>
+                Faster
+              </button>
+            </>
+          )}
+          {script?.more && (
+            <button type="button" onClick={moreDetail}>More detail</button>
+          )}
+        </section>
+      )}
+
+      <section aria-labelledby="vx-audio-reply" className="vx-audio-cards">
+        <h2 id="vx-audio-reply">Reply to your guide</h2>
+        {CARDS.map((card) => (
+          <button
+            key={card.id}
+            type="button"
+            onClick={() => void reply(card)}
+            disabled={sending !== ""}
+            aria-busy={sending === card.id}
+          >
+            {sending === card.id ? `Sending: ${card.label}` : card.label}
+          </button>
+        ))}
+      </section>
+
+      <fieldset className="vx-audio-reader">
+        <legend>Who reads aloud</legend>
+        <label>
+          <input
+            type="radio"
+            name="vx-reader"
+            checked={reader === "visitx"}
+            disabled={!speechSupported()}
+            onChange={() => changeReader("visitx")}
+          />
+          VisitX
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="vx-reader"
+            checked={reader === "screenreader"}
+            onChange={() => changeReader("screenreader")}
+          />
+          My screen reader
+        </label>
+      </fieldset>
+
+      <p className="vx-audio-note" role="status">{note}</p>
+    </main>
+  );
+}

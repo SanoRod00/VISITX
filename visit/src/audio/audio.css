@@ -1,0 +1,82 @@
+/* The audio guide. Sizes in rem so it holds at 200% text; every control is
+   at least 3.5rem (56 px at the default size, above the 44 pt minimum).
+   High contrast in light and dark. No animation anywhere. */
+.vx-audio {
+  --vx-bg: #ffffff;
+  --vx-fg: #111111;
+  --vx-button: #12355b;
+  --vx-button-fg: #ffffff;
+  --vx-focus: #ffbf47;
+  --vx-line: #12355b;
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+  background: var(--vx-bg);
+  color: var(--vx-fg);
+  font: 1.125rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .vx-audio {
+    --vx-bg: #000000;
+    --vx-fg: #f5f5f5;
+    --vx-button: #f5f5f5;
+    --vx-button-fg: #000000;
+    --vx-line: #f5f5f5;
+  }
+}
+.vx-audio h1 { font-size: 1.75rem; margin: 0 0 0.5rem; }
+.vx-audio h2 { font-size: 1.375rem; margin: 1.5rem 0 0.5rem; }
+.vx-audio p { margin: 0 0 0.75rem; overflow-wrap: anywhere; }
+.vx-audio button {
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  min-width: 3.5rem;
+  padding: 0.75rem 1.25rem;
+  border: 0.125rem solid var(--vx-line);
+  border-radius: 0.75rem;
+  background: var(--vx-button);
+  color: var(--vx-button-fg);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.vx-audio button:disabled { opacity: 0.55; cursor: not-allowed; }
+.vx-audio :focus-visible,
+.vx-audio h1:focus,
+.vx-audio p:focus { outline: 0.25rem solid var(--vx-focus); outline-offset: 0.2rem; }
+.vx-audio-start { width: 100%; min-height: 6rem !important; font-size: 1.5rem !important; }
+.vx-audio-controls,
+.vx-audio-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.vx-audio-controls button,
+.vx-audio-cards button { flex: 1 1 12rem; }
+.vx-audio-cards h2 { flex-basis: 100%; }
+.vx-audio-reader {
+  margin: 1.5rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 0.125rem solid var(--vx-line);
+  border-radius: 0.75rem;
+}
+.vx-audio-reader legend { font-weight: 600; padding: 0 0.25rem; }
+.vx-audio-reader label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+}
+.vx-audio-reader input { width: 1.75rem; height: 1.75rem; margin: 0; }
+.vx-audio-live { font-weight: 600; }
+.vx-audio-note { margin-top: 1rem; }
+@media (prefers-reduced-motion: reduce) {
+  .vx-audio *, .vx-audio *::before, .vx-audio *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
