@@ -28,6 +28,10 @@ GOR1 stops ready" writes mock audio rows and, as each stop's picture, Teta's
 drawing at /media/gor1-picture-sN.svg (scripts/gor1_pictures.py copies them
 into cloud/media). No sign row: her sign clips are placeholders.
 
+Each demo tour also gets "Know before you go" (the optional visit_info
+column on visitx-tours, JSON text) from visitInfo in its docs/demo file,
+only while that column is blank. Set up adds the column to an older table.
+
 Running it twice is safe: it skips tables that exist and does not add the
 venue, the tour or its stops a second time.
 
@@ -74,6 +78,17 @@ GOR_VENUE_REF = "volcanoes-demo"
 GOR_TOUR_REF = "gorilla-trek-briefing"
 GOR_JOIN_CODE = "GOR1"
 
+# A tour's optional "Know before you go", in visit_info as JSON text:
+# {"areas": [{"name", "photo", "description", "loud", "bright", "busy"}],
+#  "quietSpace": "..."}, loud, bright and busy from 1 to 3 (docs/SPEC.md).
+# The demo tours' copies of visitInfo in their docs/demo files.
+VISIT_INFO_HELP = ("Know before you go, as JSON: areas (name, photo, "
+                   "description, loud, bright and busy from 1 to 3) and "
+                   "quietSpace. Optional.")
+DEMO_VISIT_INFO = "{\"quietSpace\":\"Tell your guide if you need a break, and they will take you somewhere quiet. CHECK: ask the museum which room visitors can rest in.\",\"areas\":[{\"name\":\"Entrance hall\",\"photo\":\"\",\"description\":\"You meet your guide and your group here. The floor is smooth and flat.\",\"loud\":2,\"bright\":2,\"busy\":2},{\"name\":\"Exhibition rooms\",\"photo\":\"\",\"description\":\"The royal drum and the map of Rwanda are here. People speak quietly.\",\"loud\":1,\"bright\":2,\"busy\":2},{\"name\":\"Exits\",\"photo\":\"\",\"description\":\"Exit signs show the way out. Your guide walks out with you if there is an alarm.\",\"loud\":1,\"bright\":2,\"busy\":1}]}"
+HACK_VISIT_INFO = "{\"quietSpace\":\"Tell a guide or an organiser if you need a quiet place. A quieter spot is [QUIET SPOT].\",\"areas\":[{\"name\":\"Welcome desk\",\"photo\":\"\",\"description\":\"Collect your badge here and ask the organisers for help.\",\"loud\":2,\"bright\":2,\"busy\":2},{\"name\":\"Build area\",\"photo\":\"\",\"description\":\"Team tables with laptops and bright screens. Cables run along the floor, and people sometimes cheer.\",\"loud\":2,\"bright\":3,\"busy\":3},{\"name\":\"Stage\",\"photo\":\"\",\"description\":\"Teams present to the judges here. Microphones and speakers can be loud, and people clap after each talk.\",\"loud\":3,\"bright\":2,\"busy\":3}]}"
+GOR_VISIT_INFO = "{\"quietSpace\":\"The bench behind the briefing hut. Tell the ranger and you can rest there at any time.\",\"areas\":[{\"name\":\"Briefing hut\",\"photo\":\"/media/gor1-picture-s1.svg\",\"description\":\"You meet your group and the ranger here. It is outdoors and under a roof.\",\"loud\":2,\"bright\":2,\"busy\":3},{\"name\":\"Forest walk\",\"photo\":\"/media/gor1-picture-s2.svg\",\"description\":\"A walk of about one hour on a muddy path. The ranger walks in front.\",\"loud\":1,\"bright\":1,\"busy\":2},{\"name\":\"Gorilla family\",\"photo\":\"/media/gor1-picture-s3.svg\",\"description\":\"Everyone stays very quiet. Gorillas may make sudden sounds.\",\"loud\":2,\"bright\":1,\"busy\":2}]}"
+
 # How many rows one read takes. Far above the demo's needs.
 ROW_WINDOW = 500
 
@@ -108,6 +123,8 @@ class SetupPage(App):
     missing = State([])        # labels of the tables not found here
     replies_need_ref = State(False)  # visitx-replies made before its ref column
     stops_need_fields = State(False)  # visitx-stops made before its notes
+    tours_need_fields = State(False)  # visitx-tours made before visit_info
+    updates = State(0)         # how many tables need a new column
     demo_loaded = State(False)
     demo_venues = State(0)     # rows with the demo venue ref (1 when right)
     demo_tours = State(0)      # tours with join code DEMO1 (1 when right)
@@ -176,6 +193,15 @@ class SetupPage(App):
                                           and "sensory_note" in ids
                                           and "touch_note" in ids
                                           and "audio_more" in ids)
+        self.tours_need_fields = False
+        if self.t_tours != "":
+            got = await workpeg.get_table(self.t_tours)
+            self.tours_need_fields = not any(
+                c.get("id", "") == "visit_info"
+                for c in (got.get("columns", []) or []))
+        self.updates = len([x for x in [self.replies_need_ref,
+                                        self.stops_need_fields,
+                                        self.tours_need_fields] if x])
         found = await workpeg.get_tables(STAT_EVENTS)
         self.t_stat_events = found[0]["uuid"] if len(found) > 0 else ""
         pairs = [
@@ -316,9 +342,54 @@ class SetupPage(App):
                 {"id": "sign_language", "name": "Sign language",
                  "type": "text", "position": 5000,
                  "description": "Sign language code, asl by default."},
+                {"id": "visit_info", "name": "Know before you go",
+                 "type": "text", "position": 6000,
+                 "description": VISIT_INFO_HELP},
             ],
         })
         self.t_tours = made["uuid"]
+
+    async def add_tour_fields(self):
+        """Give a visitx-tours table made before the optional visit_info
+        column that column. Additive only, as add_stop_fields."""
+        got = await workpeg.get_table(self.t_tours)
+        columns = got.get("columns", [])
+        if columns is None:
+            columns = []
+        if not any(c.get("id", "") == "visit_info" for c in columns):
+            await workpeg.update_table(self.t_tours, {"columns": columns + [
+                {"id": "visit_info", "name": "Know before you go",
+                 "type": "text", "position": 6000,
+                 "description": VISIT_INFO_HELP}]})
+        self.tours_need_fields = False
+
+    async def ensure_visit_info(self, tour_ref, text):
+        """Give one demo tour its "Know before you go" JSON when its
+        visit_info is blank, copying every other column. A venue's own
+        edit is never overwritten."""
+        if self.t_tours == "" or self.tours_need_fields:
+            return
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        tour = next((t for t in tours
+                     if t["data"].get("ref", "") == tour_ref), None)
+        if tour is None:
+            return
+        raw = tour["data"].get("visit_info", "")
+        if raw is not None and f"{raw}".strip() != "":
+            return
+        self.step = "adding visit info to " + tour_ref
+        data = {}
+        for key in tour["data"]:
+            data[key] = tour["data"][key]
+        data["visit_info"] = text
+        await workpeg.update_row(self.t_tours, tour["id"], {"data": data})
+
+    async def ensure_demo_visit_info(self):
+        """The three demo tours' visit_info, from visitInfo in
+        docs/demo/demo-tour.json, hack-venue.json and gorilla-trek.json."""
+        await self.ensure_visit_info(DEMO_TOUR_REF, DEMO_VISIT_INFO)
+        await self.ensure_visit_info(HACK_TOUR_REF, HACK_VISIT_INFO)
+        await self.ensure_visit_info(GOR_TOUR_REF, GOR_VISIT_INFO)
 
     async def create_stops(self):
         made = await workpeg.create_table({
@@ -830,7 +901,11 @@ class SetupPage(App):
             if self.stops_need_fields:
                 self.step = "adding the new stop columns"
                 await self.add_stop_fields()
+            if self.tours_need_fields:
+                self.step = "adding the visit info column to tours"
+                await self.add_tour_fields()
             await self.seed_hack()
+            await self.ensure_demo_visit_info()
         except Exception as e:
             self.seed_error = f"Loading HACK1 stopped while {self.step}: {e.message}"
         await self.load()
@@ -962,7 +1037,11 @@ class SetupPage(App):
             if self.stops_need_fields:
                 self.step = "adding the new stop columns"
                 await self.add_stop_fields()
+            if self.tours_need_fields:
+                self.step = "adding the visit info column to tours"
+                await self.add_tour_fields()
             await self.seed_gor()
+            await self.ensure_demo_visit_info()
         except Exception as e:
             self.seed_error = f"Loading GOR1 stopped while {self.step}: {e.message}"
         await self.load()
@@ -994,6 +1073,9 @@ class SetupPage(App):
             if self.stops_need_fields:
                 self.step = "adding the new stop columns"
                 await self.add_stop_fields()
+            if self.tours_need_fields:
+                self.step = "adding the visit info column to tours"
+                await self.add_tour_fields()
             self.step = "checking the demo"
             await self.find_demo()
             if not self.demo_loaded:
@@ -1003,6 +1085,7 @@ class SetupPage(App):
                          if t["data"].get("ref", "") == DEMO_TOUR_REF), None)
             if demo is not None:
                 await self.ensure_demo_language(demo)
+            await self.ensure_demo_visit_info()
         except Exception as e:
             self.seed_error = f"Set-up stopped while {self.step}: {e.message}"
         # Read back what the server now holds; that, not the writes, decides
@@ -1408,6 +1491,9 @@ class SetupPage(App):
                          "sensory note, touch note and more for audio. Press "
                          "Set up to add them; no row changes.",
                          variant="muted", visible=self.stops_need_fields),
+                    Text(f"{TOURS} needs its new optional Know before you "
+                         "go column. Press Set up to add it; no row changes.",
+                         variant="muted", visible=self.tours_need_fields),
                     Row(
                         Expanded(Text("Demo tour DEMO1", weight="semibold")),
                         self.demo_tag(),
@@ -1574,11 +1660,10 @@ class SetupPage(App):
                           visible=not self.working)
 
     def tables_tag(self):
-        if (len(self.missing) == 0 and self.replies_need_ref
-                and self.stops_need_fields):
-            return Tag("2 need an update", tone="warning", dot=True)
-        elif len(self.missing) == 0 and (self.replies_need_ref
-                                         or self.stops_need_fields):
+        if len(self.missing) == 0 and self.updates > 1:
+            return Tag(f"{self.updates} need an update", tone="warning",
+                       dot=True)
+        elif len(self.missing) == 0 and self.updates == 1:
             return Tag("1 needs an update", tone="warning", dot=True)
         elif len(self.missing) == 0:
             return Tag("All 7 ready", tone="success", dot=True)

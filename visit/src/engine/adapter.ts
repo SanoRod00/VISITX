@@ -6,6 +6,7 @@
 //                          the join code is the session id (TourResponse.sessionId)
 //   stop.pictureSteps   -> media.picture.steps
 //   link status         -> "live" | "reconnecting" | "offline"
+//   tour.visitInfo      -> TourResponse.visitInfo (KnowBeforeScreen)
 //   sendReply(code, r)  -> sendReply(sessionId, r)
 // src/engine.ts picks this or the mocks (VITE_USE_MOCKS=true).
 import type {
@@ -14,12 +15,13 @@ import type {
   Format,
   Stop as ScreenStop,
   TourResponse,
+  VisitInfo as ScreenVisitInfo,
 } from "../types.ts";
 import { DEFAULT_API, TUNNEL_HEADERS, cleanJoinCode, fetchTour } from "./api.ts";
 import { forVisitors } from "../audio/script.ts";
 import { joinSession as joinLive } from "./live.ts";
 import { sendReply as sendLive } from "./replies.ts";
-import type { LinkStatus, Stop, Tour } from "./types.ts";
+import type { LinkStatus, Stop, Tour, VisitInfo } from "./types.ts";
 
 /** The last tour loaded, so getStopMedia can answer by stop id. */
 let current: Tour | null = null;
@@ -47,6 +49,21 @@ function screenStop(stop: Stop): ScreenStop {
   };
 }
 
+/** Know before you go for KnowBeforeScreen; the cloud already checked it and dropped CHECK: notes. */
+function screenVisitInfo(info: VisitInfo): ScreenVisitInfo {
+  return {
+    quietSpace: forVisitors(info.quietSpace ?? ""),
+    areas: (info.areas ?? []).map((area) => ({
+      name: forVisitors(area.name),
+      photo: area.photo ?? "",
+      description: forVisitors(area.description ?? ""),
+      loud: area.loud,
+      bright: area.bright,
+      busy: area.busy,
+    })),
+  };
+}
+
 /** GET /tours/:code, as Teta's TourResponse. Throws the engine's ApiProblem (status 404: no tour). */
 export async function fetchTourResponse(joinCode: string): Promise<TourResponse> {
   const code = cleanJoinCode(joinCode);
@@ -61,6 +78,7 @@ export async function fetchTourResponse(joinCode: string): Promise<TourResponse>
     },
     stops: tour.stops.map(screenStop),
     sessionId: code, // the engine follows and replies by join code
+    ...(tour.visitInfo ? { visitInfo: screenVisitInfo(tour.visitInfo) } : {}),
   };
 }
 

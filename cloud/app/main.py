@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import mimetypes
 import re
 from contextlib import asynccontextmanager
@@ -71,6 +72,15 @@ def relative_media(url: str) -> str:
     return url
 
 
+def media_url(value: str) -> str:
+    """A media URL as stored: this computer's /media/ URLs become paths, and
+    anything but a /media/ path or an http(s) URL is refused."""
+    value = relative_media(value)
+    if value.startswith("/media/") or value.startswith("https://")             or value.startswith("http://"):
+        return value
+    raise ValueError("must be an http or https URL, or a /media/ path")
+
+
 class Media(BaseModel):
     url: str = Field(min_length=1, max_length=2000)
     bytes: int | None = Field(default=0, ge=0)
@@ -78,10 +88,7 @@ class Media(BaseModel):
     @field_validator("url")
     @classmethod
     def web_url(cls, value: str) -> str:
-        value = relative_media(value)
-        if value.startswith("/media/") or value.startswith("https://")                 or value.startswith("http://"):
-            return value
-        raise ValueError("must be an http or https URL, or a /media/ path")
+        return media_url(value)
 
 
 def for_visitors(text: str) -> str:
@@ -129,6 +136,40 @@ class PublishedStop(BaseModel):
         return None if value is None else for_visitors(value)
 
 
+class VisitArea(BaseModel):
+    """One area of "Know before you go": what it is like, before arriving.
+    loud, bright and busy run from 1 (a little) to 3 (a lot)."""
+    name: str = Field(min_length=1, max_length=200)
+    photo: str = Field(default="", max_length=2000)
+    description: str = Field(default="", max_length=2000)
+    loud: int = Field(ge=1, le=3)
+    bright: int = Field(ge=1, le=3)
+    busy: int = Field(ge=1, le=3)
+
+    @field_validator("photo")
+    @classmethod
+    def photo_url(cls, value: str) -> str:
+        if value == "":
+            return value
+        return media_url(value)
+
+    @field_validator("name", "description")
+    @classmethod
+    def visitor_text(cls, value: str) -> str:
+        return for_visitors(value)
+
+
+class VisitInfo(BaseModel):
+    """The tour's optional "Know before you go" (docs/SPEC.md)."""
+    areas: list[VisitArea] = Field(default_factory=list, max_length=30)
+    quietSpace: str = Field(default="", max_length=2000)
+
+    @field_validator("quietSpace")
+    @classmethod
+    def visitor_text(cls, value: str) -> str:
+        return for_visitors(value)
+
+
 class Venue(BaseModel):
     ref: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=300)
@@ -141,6 +182,20 @@ class PublishTour(BaseModel):
     venue: Venue
     fingerprint: str = Field(min_length=1, max_length=128)
     stops: list[PublishedStop] = Field(max_length=200)
+    visitInfo: VisitInfo | None = None
+
+    @field_validator("visitInfo", mode="before")
+    @classmethod
+    def visit_info_text(cls, value: object) -> object:
+        # The Studio sends the visit_info column as it is stored: JSON text.
+        if isinstance(value, str):
+            if value.strip() == "":
+                return None
+            try:
+                return json.loads(value)
+            except ValueError:
+                raise ValueError("must be JSON: {\"areas\": [...], \"quietSpace\": \"...\"}")
+        return value
 
 
 class StartSession(BaseModel):
@@ -418,6 +473,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for stop in public_tour["stops"]:
                 for item in stop.get("media", {}).values():
                     item["url"] = relative_media(item["url"])
+            for area in (public_tour.get("visitInfo") or {}).get("areas", []):
+                if area.get("photo"):
+                    area["photo"] = relative_media(area["photo"])
         return public_tour
 
     @application.get("/api/v1/qr.png")

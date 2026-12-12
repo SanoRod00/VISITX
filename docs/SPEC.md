@@ -67,6 +67,8 @@ Defined in [studio/DATA.md](../studio/DATA.md), created by the Studio's Setup pa
 - `visitx-sessions.guide_token` is **unused**. It holds `"pending"` and is never read. A
   guide's authority is their Workpeg sign-in: the cloud accepts a cue only with a Studio
   access token for the session's business.
+- `visitx-tours.visit_info` (text, optional) holds the tour's "Know before you go" as JSON
+  text, edited in the table. See [Know before you go](#know-before-you-go).
 - Stop `status`: `draft` (editing) → `approved` (Function generating) → `ready` (media done).
   Only `ready` stops are published.
 
@@ -84,6 +86,7 @@ CREATE TABLE signins (binding_digest TEXT PRIMARY KEY, state TEXT NOT NULL,
 CREATE TABLE tours (business_id TEXT NOT NULL, ref TEXT NOT NULL,
   join_code TEXT UNIQUE NOT NULL, title TEXT NOT NULL, venue_name TEXT NOT NULL,
   sign_language TEXT NOT NULL, fingerprint TEXT NOT NULL, published_at TEXT NOT NULL,
+  visit_info TEXT,                                     -- Know before you go JSON, or NULL
   PRIMARY KEY (business_id, ref));
 CREATE TABLE stops (business_id TEXT NOT NULL, tour_ref TEXT NOT NULL, ref TEXT NOT NULL,
   position INTEGER NOT NULL, body TEXT NOT NULL,       -- the published stop JSON
@@ -200,7 +203,7 @@ Auth kinds:
 
 | Method and path | Auth | Body | Answer |
 |---|---|---|---|
-| `PUT /studio/tours/:ref` | studio | `{"title", "joinCode", "signLanguage", "venue": {"ref", "name"}, "fingerprint", "stops": [published stop]}` | `200 {"ref", "joinCode", "stops": <count>, "fingerprint", "unchanged"}`; `409 join-code-taken` when another business holds the code; `422` with `detail` naming the first bad field |
+| `PUT /studio/tours/:ref` | studio | `{"title", "joinCode", "signLanguage", "venue": {"ref", "name"}, "fingerprint", "stops": [published stop], "visitInfo": JSON text \| "" (optional)}` | `200 {"ref", "joinCode", "stops": <count>, "fingerprint", "unchanged"}`; `409 join-code-taken` when another business holds the code; `422` with `detail` naming the first bad field |
 | `DELETE /studio/tours/:ref` | studio | none | `204`; the tour disappears from the public routes |
 | `GET /studio/tours/:ref/media` | studio | none | `200 {"stops": {<stop ref>: {<format>: {"url", "exists"}}}}`: `exists` is whether a `/media/...` URL's file is in `cloud/media` (`null` for a URL not under `/media/`, which the cloud cannot check); `404 tour-not-found` when the tour is not published. The Stops page shows a sign player only for a clip that exists, else "No sign video yet. Visitors on Sign video will see captions." |
 | `POST /studio/sessions` | studio | `{"ref", "tourRef"}` | `201 {"ref", "joinCode", "position": 1}`; ends any other live session of that tour; `404` if the tour is not published; starting a ref that exists changes nothing |
@@ -230,7 +233,7 @@ Auth kinds:
 | Method and path | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /qr.png?url=` | public | none | `200 image/png`: a QR code of `url`, which must be a join link (`http(s)://<host>/join/<CODE>` with an optional `?format=`); `422 not-a-join-link` otherwise; `429` past 120 a minute per address |
-| `GET /tours/:code` | public | none | `200 {"tour": {"ref", "title", "venue", "joinCode", "signLanguage"}, "stops": [published stop], "live": {"position", "status"} \| null}`; `404` |
+| `GET /tours/:code` | public | none | `200 {"tour": {"ref", "title", "venue", "joinCode", "signLanguage"}, "stops": [published stop], "visitInfo": {"areas", "quietSpace"} \| null, "live": {"position", "status"} \| null}`; `404` |
 | `GET /tours/:code/pack?format=` | public | none | `200 {"files": [{"url", "bytes"}], "totalBytes"}` for that format |
 | `GET /tours/:code/live/stream[?format=]` | public | none | SSE, below; `404` when no session is live. `format` (one of the five) is what the phone follows, counted in the Studio's `joined.formats` |
 | `GET /tours/:code/live/state` | public | none | `200 {"position", "status", "seq", "at"}`; the polling fallback; `404` when none is live |
@@ -306,6 +309,31 @@ including a ping, arrives for 20 s:
   whenever `auth=` is given. This is safe only because **the cloud sets no cookie and reads
   none**. A test must fail if any route sets a cookie.
 
+## Know before you go
+
+A tour may carry `visitInfo`, what each area of the visit is like, so a visitor can prepare
+before arriving. It is optional: a tour without it has `"visitInfo": null`, and the visitor
+app says the venue has not added it yet.
+
+```json
+{ "quietSpace": "The bench behind the briefing hut. Tell the ranger and you can rest there.",
+  "areas": [ { "name": "Briefing hut", "photo": "/media/gor1-picture-s1.svg",
+               "description": "You meet your group and the ranger here.",
+               "loud": 2, "bright": 2, "busy": 3 } ] }
+```
+
+- `loud`, `bright` and `busy` are whole numbers from 1 (a little) to 3 (a lot). The visitor
+  app shows each as words first ("Some noise") and dots second.
+- `photo` is optional (`""`); when set, a `/media/` path or an http(s) URL, made a path as
+  media URLs are. At most 30 areas.
+- `name`, `description` and `quietSpace` follow the visitor-text rule above (`CHECK:` and
+  `[` sentences are dropped).
+- The Studio keeps it in `visitx-tours.visit_info` as JSON text and sends that text as
+  `visitInfo` in `PUT /studio/tours/:ref` (`""` for none). The cloud reads and checks it
+  (`422` naming the field when it is not JSON or breaks a rule above), stores it with the
+  tour and returns it in `GET /tours/:code`. It is part of the publish fingerprint, so a
+  change publishes again.
+
 ## Demo tours
 
 - `DEMO1`: `docs/demo/demo-tour.json`, Kigali Heritage Museum, sign language `asl`. Its sign
@@ -314,8 +342,16 @@ including a ping, arrives for 20 s:
   `hackathon-room-tour`, stops `hackathon-room-tour-1` to `-4`), sign language `bsl`. It has no
   sign clips: its stops show "No sign video yet". Its `[PLACEHOLDERS]` are kept as written and
   filled in on the Stops page.
+- `GOR1`: `docs/demo/gorilla-trek.json`, Teta's "Gorilla trek briefing" at "Volcanoes demo"
+  (venue `volcanoes-demo`, tour `gorilla-trek-briefing`, stops `gorilla-trek-briefing-1` to
+  `-4`), sign language `asl`. Its pictures are her drawings, copied into `cloud/media` by
+  `scripts/gor1_pictures.py` and published as `/media/gor1-picture-sN.svg`. No sign clips: her
+  `sign-sN.mp4` files are placeholders and are never published.
 
-Both are copied into `studio/ui/pages/setup.py` (a peg cannot read `docs/`); keep them the same.
+Each file's `visitInfo` is the tour's Know before you go; Setup writes it to `visit_info`
+while that column is blank.
+
+All three are copied into `studio/ui/pages/setup.py` (a peg cannot read `docs/`); keep them the same.
 The Live page picks the tour by join code; the join code, share links and QR follow it.
 
 ## Share links

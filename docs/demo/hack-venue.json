@@ -72,5 +72,34 @@
       "sensoryNote": "Alarms are very loud and may flash. If that is hard for you, tell the guide now.",
       "touchNote": "You may touch the walls and door handles to find your way."
     }
-  ]
+  ],
+  "visitInfo": {
+    "quietSpace": "Tell a guide or an organiser if you need a quiet place. A quieter spot is [QUIET SPOT].",
+    "areas": [
+      {
+        "name": "Welcome desk",
+        "photo": "",
+        "description": "Collect your badge here and ask the organisers for help.",
+        "loud": 2,
+        "bright": 2,
+        "busy": 2
+      },
+      {
+        "name": "Build area",
+        "photo": "",
+        "description": "Team tables with laptops and bright screens. Cables run along the floor, and people sometimes cheer.",
+        "loud": 2,
+        "bright": 3,
+        "busy": 3
+      },
+      {
+        "name": "Stage",
+        "photo": "",
+        "description": "Teams present to the judges here. Microphones and speakers can be loud, and people clap after each talk.",
+        "loud": 3,
+        "bright": 2,
+        "busy": 3
+      }
+    ]
+  }
 }

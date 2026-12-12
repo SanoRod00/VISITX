@@ -604,6 +604,9 @@ class StopsPage(App):
                 "name": venue["data"]["name"] if venue is not None else "",
             },
             "stops": stops,
+            # "Know before you go" as the column holds it: JSON text, which
+            # the cloud reads and checks; "" when the tour has none.
+            "visitInfo": self.blank(tour["data"].get("visit_info", "")),
         }
         body["fingerprint"] = self.hash_codes(codec.codes(json.dumps(body)))
         return body

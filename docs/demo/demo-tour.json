@@ -40,5 +40,34 @@
       "pictureSteps": ["Find exit sign", "Stay with guide", "Walk to exit"],
       "audioDescription": "This stop is about staying safe. Exit signs show the way out. If you hear an alarm, stay where you are. Your guide will come to you, and you will walk out together. You can tap \"I need help moving\" at any time, and your guide will see it straight away."
     }
-  ]
+  ],
+  "visitInfo": {
+    "quietSpace": "Tell your guide if you need a break, and they will take you somewhere quiet. CHECK: ask the museum which room visitors can rest in.",
+    "areas": [
+      {
+        "name": "Entrance hall",
+        "photo": "",
+        "description": "You meet your guide and your group here. The floor is smooth and flat.",
+        "loud": 2,
+        "bright": 2,
+        "busy": 2
+      },
+      {
+        "name": "Exhibition rooms",
+        "photo": "",
+        "description": "The royal drum and the map of Rwanda are here. People speak quietly.",
+        "loud": 1,
+        "bright": 2,
+        "busy": 2
+      },
+      {
+        "name": "Exits",
+        "photo": "",
+        "description": "Exit signs show the way out. Your guide walks out with you if there is an alarm.",
+        "loud": 1,
+        "bright": 2,
+        "busy": 1
+      }
+    ]
+  }
 }
