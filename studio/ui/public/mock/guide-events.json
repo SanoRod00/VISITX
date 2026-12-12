@@ -1,0 +1,8 @@
+{
+  "events": [
+    { "event": "joined", "data": { "count": 2, "formats": { "sign": 1, "audio": 1, "picture": 0, "captions": 0, "text": 0 } } },
+    { "event": "joined", "data": { "count": 4, "formats": { "sign": 1, "audio": 1, "picture": 1, "captions": 1, "text": 0 } } },
+    { "event": "reply", "data": { "visitorId": "v3", "name": "Amina", "cardId": null, "text": "How long is the walk?" } },
+    { "event": "reply", "data": { "visitorId": "v7", "name": "Leo", "cardId": "need-break", "text": null } }
+  ]
+}
