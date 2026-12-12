@@ -1386,14 +1386,102 @@ button.tour-rail-mark {
 /* Picture guide: light, still, one idea per line */
 
 .tour-media-picture {
-  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Fixed 4:3 box: pictures swap inside it, so the card never changes height. */
+.picture-frame {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
 }
 
 .tour-picture {
   display: block;
   width: 100%;
-  height: 190px;
+  height: 100%;
   object-fit: contain;
+}
+
+.picture-missing {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  background: var(--panel-2);
+  color: var(--on-muted);
+  font-size: 1rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.picture-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0 12px;
+}
+
+.picture-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--switch-off-line);
+  transition: background-color 450ms ease-in-out;
+}
+
+.picture-dots .is-current {
+  background: var(--fmt);
+}
+
+/* One crossfade: both layers sit in the same grid cell, the old fades out as the new fades in. */
+.crossfade {
+  display: grid;
+}
+
+.crossfade-layer {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  transition: opacity 450ms ease-in-out;
+}
+
+.crossfade-layer.is-on {
+  opacity: 1;
+}
+
+.crossfade-layer.is-out {
+  opacity: 0;
+}
+
+.picture-fade {
+  position: absolute;
+  inset: 0;
+}
+
+.picture-fade .crossfade-layer {
+  transform: scale(1.02);
+  transition:
+    opacity 450ms ease-in-out,
+    transform 450ms ease-in-out;
+}
+
+.picture-fade .crossfade-layer.is-on,
+.picture-fade .crossfade-layer.is-out {
+  transform: none;
+}
+
+.picture-words {
+  gap: inherit;
+}
+
+.picture-words .crossfade-layer {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
 }
 
 .tour-picture-steps {
@@ -1900,9 +1988,8 @@ button.tour-rail-mark {
     gap: 20px;
   }
 
-  .tour-picture {
-    height: 100%;
-    min-height: 420px;
+  .tour-media-picture {
+    justify-content: center;
   }
 
   .tour-media-words {
