@@ -1,0 +1,11 @@
+# Build output: Workpeg builds the released peg from source, so dist is never committed.
+ui/dist/
+node_modules/
+__pycache__/
+*.pyc
+# Secrets and local keys (WORKPEG_PK, WEBHOOK_SECRET, ...) never live in studio/.
+.env
+.env.*
+*.pem
+*.key
+*-key.pem
