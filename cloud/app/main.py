@@ -43,8 +43,11 @@ JOIN_LINK = re.compile(
     r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?"
     r"(/join/[A-Za-z0-9]{4,12}(\?format=(sign|audio|picture|captions|text))?"
     r"|/visit\.html\?code=[A-Za-z0-9]{4,12}(&format=(sign|captions|text))?)\Z")
-REPLY_CARDS = {"yes", "no", "repeat", "write", "need-break", "toilet", "question", "help",
+REPLY_CARDS = {"yes", "no", "repeat", "write-down", "need-break", "toilet", "question", "help",
                "help-moving", "describe-again", "can-touch"}
+# Older ids still accepted, stored as the current one: "write" was the card's
+# id before Teta's ReplyScreen named it "write-down".
+REPLY_CARD_ALIASES = {"write": "write-down"}
 
 
 class DevelopmentSignIn(BaseModel):
@@ -467,7 +470,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {"id": uuid.uuid4().hex}  # a bot: accepted and dropped
         if (body.cardId is None) == (body.text is None):
             raise Problem(422, "invalid", "send either cardId or text")
-        if body.cardId is not None and body.cardId not in REPLY_CARDS:
+        card = REPLY_CARD_ALIASES.get(body.cardId, body.cardId) if body.cardId is not None else None
+        if card is not None and card not in REPLY_CARDS:
             raise Problem(422, "card-unknown", "cardId: not a reply card")
         text = body.text.strip() if body.text is not None else None
         if text is not None and (text == "" or len(text) > 280):
@@ -476,7 +480,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if live is None:
             raise Problem(404, "not-live", "No session of this tour is live.")
         reply_id = database.add_reply(live["business_id"], live["ref"], body.visitorId,
-                                      body.cardId, text, idempotency_key or uuid.uuid4().hex)
+                                      card, text, idempotency_key or uuid.uuid4().hex)
         return {"id": reply_id}
 
     def media_file_size(url: str) -> int | None:
