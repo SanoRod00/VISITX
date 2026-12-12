@@ -106,6 +106,7 @@ class SetupPage(App):
     demo_ready = State(0)      # of the demo stops, how many are ready
     readying = State(False)
     readying_tour = State("")  # the tour ref being made ready
+    refreshing = State(False)  # Refresh DEMO1 texts is running
     hack_loaded = State(False)
     hack_stops = State(0)      # of the 4 HACK1 stop refs, how many exist
     hack_ready = State(0)      # of those, how many are ready
@@ -573,7 +574,7 @@ class SetupPage(App):
                     "marker_id": 1,
                     "status": "draft",
                     "picture_steps": ["Meet your guide", "Look at your phone", "Walk to next stop"],
-                    "audio_description": "You are in the entrance hall of the museum, with the guide standing in front of the group. Your phone follows the guide and moves to each new stop by itself. You can use the reply cards on your phone at any time to ask for help, a break, or a repeat.",
+                    "audio_description": "You are standing in the entrance hall with your group. The guide is in front of you. The floor is smooth and flat, with nothing to step around. Your phone moves to each new stop by itself, with a short chime. At any time, you can use the reply cards to ask for a break, a repeat, or help moving.",
                 }},
                 {"position": 2000, "data": {
                     "ref": "museum-highlights-2",
@@ -585,7 +586,7 @@ class SetupPage(App):
                     "marker_id": 2,
                     "status": "draft",
                     "picture_steps": ["Look at the drum", "Drum means king", "Look, do not touch"],
-                    "audio_description": "Rwandan drums like this one are usually carved from a single piece of wood and covered with stretched cow skin.",
+                    "audio_description": "In front of you, on a low platform, is a large wooden drum. It reaches about waist height. Its body is round and a little narrower at the bottom. The top is covered with stretched cow skin, pulled tight around the edge. In old Rwanda, drums like this were a sign of the king's power, and they were played at important events.",
                 }},
                 {"position": 3000, "data": {
                     "ref": "museum-highlights-3",
@@ -597,7 +598,7 @@ class SetupPage(App):
                     "marker_id": 3,
                     "status": "draft",
                     "picture_steps": ["Look at the map", "Find the lakes", "Find the borders"],
-                    "audio_description": "The map hangs on a wall in a frame. Today, Rwanda is a small country with no coast, with Lake Kivu along its western border, and its neighbours are Uganda to the north, Tanzania to the east, Burundi to the south, and the Democratic Republic of the Congo to the west.",
+                    "audio_description": "In front of you, on a stand at chest height, is a map about the size of a large poster. Rwanda's shape is drawn in the middle. Along its western edge is a long lake. Small bumps across the map show the country's many hills. Rwanda has no sea, and it shares its borders with four countries.",
                 }},
                 {"position": 4000, "data": {
                     "ref": "museum-highlights-4",
@@ -609,7 +610,7 @@ class SetupPage(App):
                     "marker_id": 4,
                     "status": "draft",
                     "picture_steps": ["Find exit sign", "Stay with guide", "Walk to exit"],
-                    "audio_description": "If the alarm sounds, stay where you are and the guide or a staff member will come to you and walk with you to the nearest exit. You can also tap the I need help card at any time and the guide will come to you.",
+                    "audio_description": "This stop is about staying safe. Exit signs show the way out. If you hear an alarm, stay where you are. Your guide will come to you, and you will walk out together. You can tap \"I need help moving\" at any time, and your guide will see it straight away.",
                 }},
         ]
         self.step = "reading stops"
@@ -621,6 +622,55 @@ class SetupPage(App):
                 self.step = "adding stop " + ref
                 await workpeg.add_row(self.t_stops, wanted[i])
         self.step = ""
+
+    async def refresh_demo_texts(self):
+        """Rewrites audio_description on the DEMO1 stop rows that already
+        exist, from the texts in seed_demo. Every other column is copied
+        (update_row replaces data whole); a stop that already has the text
+        is not written. Safe to press twice."""
+        if self.working or self.refreshing:
+            return
+        if self.t_stops == "":
+            toast("Set up the tables first.", kind="warning")
+            return
+        self.refreshing = True
+        self.working = True        # hold table events until the end
+        texts = {  # the same texts as seed_demo
+            "museum-highlights-1": "You are standing in the entrance hall with your group. The guide is in front of you. The floor is smooth and flat, with nothing to step around. Your phone moves to each new stop by itself, with a short chime. At any time, you can use the reply cards to ask for a break, a repeat, or help moving.",
+            "museum-highlights-2": "In front of you, on a low platform, is a large wooden drum. It reaches about waist height. Its body is round and a little narrower at the bottom. The top is covered with stretched cow skin, pulled tight around the edge. In old Rwanda, drums like this were a sign of the king's power, and they were played at important events.",
+            "museum-highlights-3": "In front of you, on a stand at chest height, is a map about the size of a large poster. Rwanda's shape is drawn in the middle. Along its western edge is a long lake. Small bumps across the map show the country's many hills. Rwanda has no sea, and it shares its borders with four countries.",
+            "museum-highlights-4": "This stop is about staying safe. Exit signs show the way out. If you hear an alarm, stay where you are. Your guide will come to you, and you will walk out together. You can tap \"I need help moving\" at any time, and your guide will see it straight away.",
+        }
+        changed = 0
+        failed = ""
+        try:
+            self.step = "reading stops"
+            stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+            for s in stops:
+                d = s["data"]
+                ref = d.get("ref", "")
+                if (d.get("tour_id", "") == DEMO_TOUR_REF and ref in texts
+                        and d.get("audio_description", "") != texts[ref]):
+                    self.step = "rewriting " + ref
+                    data = {}
+                    for key in d:
+                        data[key] = d[key]
+                    data["audio_description"] = texts[ref]
+                    await workpeg.update_row(self.t_stops, s["id"],
+                                             {"data": data})
+                    changed = changed + 1
+            self.step = ""
+        except Exception as e:
+            failed = f"Stopped while {self.step}: {e.message}"
+        self.working = False
+        self.refreshing = False
+        await self.load()
+        if failed == "":
+            toast(f"DEMO1 texts refreshed: {changed} of {DEMO_STOP_COUNT} "
+                  "stops changed. Publish the tour again for visitors.",
+                  kind="success")
+        else:
+            toast(failed, kind="danger")
 
     async def seed_hack(self):
         """The HACK1 tour from docs/demo/hack-venue.json, like seed_demo:
@@ -1198,6 +1248,15 @@ class SetupPage(App):
                          "stops to ready. No media is generated.",
                          variant="caption",
                          visible=self.demo_loaded),
+                    Row(
+                        Expanded(Text("Rewrites the audio description of the "
+                                      "DEMO1 stops with the latest demo "
+                                      "texts. Every other field is kept.",
+                                      variant="muted")),
+                        self.refresh_button(),
+                        gap=16, align="center",
+                        visible=self.demo_loaded,
+                    ),
                     Text(self.ready_note, tone="danger",
                          visible=self.ready_note != ""
                          and self.ready_note[:8] == "Stopped "),
@@ -1266,6 +1325,15 @@ class SetupPage(App):
                           variant="outline-gray", icon="circle-check",
                           on_click=self.make_demo_ready,
                           visible=not self.readying)
+
+    def refresh_button(self):
+        if self.refreshing:
+            return Button("Refreshing DEMO1 texts...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Refresh DEMO1 texts", variant="outline-gray",
+                          icon="refresh", on_click=self.refresh_demo_texts,
+                          visible=not self.working)
 
     def tables_tag(self):
         if (len(self.missing) == 0 and self.replies_need_ref

@@ -11,7 +11,7 @@
       "simpleText": "Welcome to the museum. Your phone shows each stop.",
       "markerId": 1,
       "pictureSteps": ["Meet your guide", "Look at your phone", "Walk to next stop"],
-      "audioDescription": "You are in the entrance hall of the museum, with the guide standing in front of the group. Your phone follows the guide and moves to each new stop by itself. You can use the reply cards on your phone at any time to ask for help, a break, or a repeat."
+      "audioDescription": "You are standing in the entrance hall with your group. The guide is in front of you. The floor is smooth and flat, with nothing to step around. Your phone moves to each new stop by itself, with a short chime. At any time, you can use the reply cards to ask for a break, a repeat, or help moving."
     },
     {
       "position": 2,
@@ -20,7 +20,7 @@
       "simpleText": "This is a big drum. It was a sign of the king.",
       "markerId": 2,
       "pictureSteps": ["Look at the drum", "Drum means king", "Look, do not touch"],
-      "audioDescription": "Rwandan drums like this one are usually carved from a single piece of wood and covered with stretched cow skin."
+      "audioDescription": "In front of you, on a low platform, is a large wooden drum. It reaches about waist height. Its body is round and a little narrower at the bottom. The top is covered with stretched cow skin, pulled tight around the edge. In old Rwanda, drums like this were a sign of the king's power, and they were played at important events."
     },
     {
       "position": 3,
@@ -29,7 +29,7 @@
       "simpleText": "This is an old map of Rwanda. Rwanda has many hills.",
       "markerId": 3,
       "pictureSteps": ["Look at the map", "Find the lakes", "Find the borders"],
-      "audioDescription": "The map hangs on a wall in a frame. Today, Rwanda is a small country with no coast, with Lake Kivu along its western border, and its neighbours are Uganda to the north, Tanzania to the east, Burundi to the south, and the Democratic Republic of the Congo to the west."
+      "audioDescription": "In front of you, on a stand at chest height, is a map about the size of a large poster. Rwanda's shape is drawn in the middle. Along its western edge is a long lake. Small bumps across the map show the country's many hills. Rwanda has no sea, and it shares its borders with four countries."
     },
     {
       "position": 4,
@@ -38,7 +38,7 @@
       "simpleText": "Exit signs show the way out. If there is an alarm, stay with your guide.",
       "markerId": 4,
       "pictureSteps": ["Find exit sign", "Stay with guide", "Walk to exit"],
-      "audioDescription": "If the alarm sounds, stay where you are and the guide or a staff member will come to you and walk with you to the nearest exit. You can also tap the I need help card at any time and the guide will come to you."
+      "audioDescription": "This stop is about staying safe. Exit signs show the way out. If you hear an alarm, stay where you are. Your guide will come to you, and you will walk out together. You can tap \"I need help moving\" at any time, and your guide will see it straight away."
     }
   ]
 }
