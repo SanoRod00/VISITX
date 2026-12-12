@@ -4,7 +4,7 @@
 // Each reply carries an Idempotency-Key made once per send, so a retry after
 // a lost answer is the same reply, never two. The visitor id is a random id
 // kept on this phone; it names no one.
-import { DEFAULT_API, cleanJoinCode, problemOf } from "./api.ts";
+import { DEFAULT_API, TUNNEL_HEADERS, cleanJoinCode, problemOf } from "./api.ts";
 import { ApiProblem } from "./types.ts";
 
 const VISITOR_KEY = "visitx.visitorId";
@@ -55,7 +55,7 @@ export async function sendReply(
     try {
       response = await fetch(`${api}/tours/${code}/live/replies`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        headers: { ...TUNNEL_HEADERS, "Content-Type": "application/json", "Idempotency-Key": key },
         body,
         cache: "no-store",
         credentials: "omit",

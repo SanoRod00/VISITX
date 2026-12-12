@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test:engine": "node --test tests/engine.test.ts",
+    "test:engine": "node --test tests/engine.test.ts tests/headers.test.ts",
     "test:audio": "node --test tests/audio.test.ts"
   },
   "dependencies": {

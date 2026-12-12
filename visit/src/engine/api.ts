@@ -6,6 +6,14 @@ const env = (import.meta as unknown as { env?: Record<string, string | undefined
 /** "/api/v1" on the visit site's own origin unless VITE_VISITX_API says otherwise. */
 export const DEFAULT_API = env?.VITE_VISITX_API ?? "/api/v1";
 
+/**
+ * Sent with every request to the cloud. A free ngrok tunnel answers a
+ * browser's request with its own warning page unless this header is present
+ * (the requests omit cookies, so the visitor clicking through does not help).
+ * Harmless anywhere else.
+ */
+export const TUNNEL_HEADERS: Record<string, string> = { "ngrok-skip-browser-warning": "1" };
+
 const JOIN_CODE = /^[A-Za-z0-9]{4,12}$/;
 
 export function cleanJoinCode(code: string): string {
@@ -19,7 +27,12 @@ export function cleanJoinCode(code: string): string {
 export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { cache: "no-store", credentials: "omit", signal });
+    response = await fetch(url, {
+      headers: TUNNEL_HEADERS,
+      cache: "no-store",
+      credentials: "omit",
+      signal,
+    });
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new ApiProblem(0, "", "The VisitX cloud cannot be reached.");

@@ -6,7 +6,7 @@
 // polls live/state every 2 s and tries the stream again every 30 s; when the
 // stream delivers hello, polling stops. A state is applied only when its seq
 // is newer than the last one applied. Offline, the last position stays.
-import { DEFAULT_API, cleanJoinCode, fetchLiveState } from "./api.ts";
+import { DEFAULT_API, TUNNEL_HEADERS, cleanJoinCode, fetchLiveState } from "./api.ts";
 import { SseParser, type SseMessage } from "./sse.ts";
 import type {
   Alert, Caption, Cue, End, LinkStatus, LiveState, SessionHandlers,
@@ -184,7 +184,7 @@ export function joinSession(
     let outcome: "ended" | "not-live" | "failed" = "failed";
     try {
       const response = await fetch(`${api}/tours/${code}/live/stream`, {
-        headers: { Accept: "text/event-stream" },
+        headers: { ...TUNNEL_HEADERS, Accept: "text/event-stream" },
         cache: "no-store",
         credentials: "omit",
         signal: abort.signal,
