@@ -44,6 +44,13 @@ COLLECT_LIMIT = 100
 # characters are sent.
 REF_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 HEX = "0123456789abcdef"
+# Where the join link and the QR code open. For now the fallback visitor
+# page; when Teta's /join/<code> screens are merged, switch to
+#   JOIN_PATH = "/join/"   and   JOIN_FORMAT = "?format="
+# (docs/INTEGRATION.md). The audio link stays /audio.html?code=.
+JOIN_PATH = "/visit.html?code="
+JOIN_FORMAT = "&format="
+
 # The public address is a host name (and port) only, so a link or the QR
 # code can never carry anything else.
 HOST_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789.-:"
@@ -735,10 +742,10 @@ class LivePage(App):
         # audio guide's own page (visit/src/audio); the visit app's
         # /join/<code> route replaces them once it lands.
         if fmt == "":
-            return f"{self.link_base()}/visit.html?code={self.code}"
+            return f"{self.link_base()}{JOIN_PATH}{self.code}"
         elif fmt == "audio":
             return f"{self.link_base()}/audio.html?code={self.code}"
-        return f"{self.link_base()}/visit.html?code={self.code}&format={fmt}"
+        return f"{self.link_base()}{JOIN_PATH}{self.code}{JOIN_FORMAT}{fmt}"
 
     def open_visit(self):
         navigate(biz_url(f"/visit/{self.code}"))
@@ -794,7 +801,7 @@ class LivePage(App):
                      visible=not self.address_public),
                 Row(
                     Image(f"{store.cloud_api}/qr.png?url="
-                          f"{self.public_address}/visit.html?code={self.code}",
+                          f"{self.public_address}{JOIN_PATH}{self.code}",
                           alt=f"QR code for the join link of {self.code}",
                           width=160, height=160, fit="contain", lazy=False),
                     Expanded(Text("QR code for the plain join link. Print it "
