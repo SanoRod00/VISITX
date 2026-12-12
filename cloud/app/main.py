@@ -479,13 +479,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                       body.cardId, text, idempotency_key or uuid.uuid4().hex)
         return {"id": reply_id}
 
+    def media_file_size(url: str) -> int | None:
+        """The size of a /media/... URL's file in cloud/media, or None when
+        it is not one this cloud has."""
+        path = unquote(urlsplit(url).path)
+        if not path.startswith("/media/"):
+            return None
+        root = settings.media_path.resolve()
+        target = (root / path[len("/media/"):]).resolve()
+        if root not in target.parents or not target.is_file():
+            return None
+        return target.stat().st_size
+
     def visitor_media(public_tour: dict | None) -> dict | None:
         """Media URLs as phones need them: a tour published before paths
-        were kept may still name https://localhost:8787/media/..."""
+        were kept may still name https://localhost:8787/media/... Each
+        file this cloud serves reports its real size, read now, so a clip
+        compressed after Publish (or a row written with 0) is right in
+        the trip pack."""
         if public_tour is not None:
             for stop in public_tour["stops"]:
                 for item in stop.get("media", {}).values():
                     item["url"] = relative_media(item["url"])
+                    size = media_file_size(item["url"])
+                    if size is not None:
+                        item["bytes"] = size
             for area in (public_tour.get("visitInfo") or {}).get("areas", []):
                 if area.get("photo"):
                     area["photo"] = relative_media(area["photo"])

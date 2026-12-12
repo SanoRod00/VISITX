@@ -62,3 +62,24 @@ def test_media_file_says_whether_a_clip_exists_and_its_size(tmp_path):
             "name": "none.mp4", "exists": False, "bytes": 0}
         for bad in ("..secret.txt", ".hidden", "a%20b.mp4", "%2E%2E%2Fsecret.txt"):
             assert client.get(f"/api/v1/studio/media/{bad}", headers=studio).status_code in (404, 422)
+
+
+def test_visitors_get_the_real_size_of_files_this_cloud_serves(tmp_path):
+    config = settings(tmp_path)
+    (config.media_path / "abc.mp4").write_bytes(b"0123456789")
+    body = tour_body()
+    for stop in body["stops"]:
+        stop["media"]["sign"] = {"url": "/media/abc.mp4", "bytes": 0}
+    body["stops"][0]["media"]["audio"] = {"url": "/media/missing.mp3", "bytes": 7}
+    with TestClient(create_app(config)) as client:
+        studio = signed_in(client)
+        assert client.put("/api/v1/studio/tours/museum-highlights", json=body,
+                          headers=studio).status_code == 200
+        stops = client.get("/api/v1/tours/DEMO1").json()["stops"]
+        assert all(stop["media"]["sign"]["bytes"] == 10 for stop in stops)
+        audio = [stop["media"]["audio"] for stop in stops if stop["media"]["audio"]["url"] == "/media/missing.mp3"]
+        assert audio and audio[0]["bytes"] == 7          # not served here: as published
+        pack = client.get("/api/v1/tours/DEMO1/pack?format=sign").json()
+        assert pack["totalBytes"] == 30
+        (config.media_path / "abc.mp4").write_bytes(b"01234")   # compressed after Publish
+        assert client.get("/api/v1/tours/DEMO1/pack?format=sign").json()["totalBytes"] == 15

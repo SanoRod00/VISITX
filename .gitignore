@@ -6,6 +6,8 @@ dist/
 *.db
 cloud/media/*
 !cloud/media/.gitkeep
+# compress_clips.py keeps the full-size clips here (covered above; named for clarity)
+cloud/media/originals/
 __pycache__/
 .venv/
 .DS_Store
