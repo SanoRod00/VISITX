@@ -22,9 +22,10 @@ row's guide_token column is unused and stays "pending".
 """
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Accordion, AccordionItem, Button, Icon, Image, Input, Modal, TextInput, Select, StatusBanner, biz_url, clock, copy, dates, http,
-    navigate, on_table_change, route, set_interval, set_title, store, toast,
-    workpeg,
+    Accordion, AccordionItem, Button, Icon, Image, Input, Modal, Tag,
+    TextArea, TextInput, Select, StatusBanner, biz_url, clock, copy, dates,
+    http, navigate, on_table_change, route, set_interval, set_title, store,
+    toast, viewport, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -61,6 +62,10 @@ JOIN_ENTRY = ""
 HOST_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789.-:"
 SIGN_IN_EVERY = 60000      # ms between checks that the token is fresh
 RENEW_BEFORE = 300000      # renew this many ms before it runs out
+# The alert every phone shows full screen (docs/SPEC.md, /alert).
+ALERT_TYPE = "evacuate"
+ALERT_MESSAGE = "Please walk to the nearest exit with your guide."
+CAPTION_MAX = 500          # the cloud's limit for one caption
 
 
 class LivePage(App):
@@ -91,6 +96,16 @@ class LivePage(App):
     visitors_note = State("")  # why the count could not be read
     counting = State(False)
     replies = State([])        # [{label, at}], newest first
+    latest_reply = State("")   # the newest reply, under Back and Next
+    confirming_alert = State(False)
+    sending_alert = State(False)
+    alert_sent = State(False)  # shown as a tag beside the live status
+    alert_note = State("")     # why the alert was not sent, in its dialog
+    captions_open = State(False)
+    caption_text = State("")
+    sending_caption = State(False)
+    last_caption = State("")   # confirmed inside the dialog, not a toast
+    caption_note = State("")   # why the caption was not sent
     loading = State(True)
     needs_setup = State(False)
     no_tour = State(False)
@@ -227,6 +242,7 @@ class LivePage(App):
     async def load_replies(self):
         if self.session_id == 0:
             self.replies = []
+            self.latest_reply = ""
             return
         rows = await workpeg.get_rows(self.t_replies, limit=REPLY_WINDOW)
         mine = [r for r in rows
@@ -251,6 +267,11 @@ class LivePage(App):
             "at": dates.format(dates.to_epoch(r["created_at"][:19], "UTC"),
                                "time"),
         } for r in mine if r["id"] == i), None) for i in ids]
+        # No toast for a reply: on a phone it would sit over the controls.
+        # The newest one shows under Back and Next instead.
+        self.latest_reply = (f"{self.replies[0]['at']}  "
+                             f"{self.replies[0]['label']}"
+                             if len(self.replies) > 0 else "")
 
     async def retry(self):
         self.loading = True
@@ -282,6 +303,7 @@ class LivePage(App):
         except Exception as e:
             toast(e.message, kind="danger")
         if saved:
+            self.alert_sent = False
             if await self.cloud_start(ref):
                 toast(f"The tour is live. Visitors can join with "
                       f"{self.code}.",
@@ -348,10 +370,99 @@ class LivePage(App):
         except Exception as e:
             toast(e.message, kind="danger")
         if saved:
+            self.alert_sent = False
             if await self.cloud_end(ref):
                 toast("The tour has ended.", kind="success")
         await self.load()
         self.ending = False
+
+    # ---- alert and captions: cloud only, nothing to save in Workpeg -------
+
+    def cloud_refusal(self, e):
+        """One plain sentence for a failed alert or caption."""
+        if e.status == 0:
+            return (f"The VisitX cloud is unreachable at {store.cloud_api}, "
+                    "so visitors' phones did not get it.")
+        elif e.status == 401:
+            self.signed_out()
+            return ("This page is not signed in to the VisitX cloud, so "
+                    "visitors' phones did not get it.")
+        elif e.problem == "session-ended":
+            return "The cloud has already ended this tour."
+        else:
+            return (f"The VisitX cloud refused it ({e.status}): "
+                    f"{e.message}")
+
+    def ask_alert(self):
+        self.alert_note = ""
+        self.confirming_alert = True
+
+    def close_alert(self):
+        self.confirming_alert = False
+
+    async def send_alert(self):
+        if self.sending_alert or self.session_id == 0:
+            return
+        ref = self.safe_ref(self.session["ref"])
+        if ref == "":
+            self.alert_note = "This session's id cannot be sent to the cloud."
+            return
+        if not await self.signed_in():
+            self.alert_note = ("This page is not signed in to the VisitX "
+                               "cloud, so the alert cannot be sent.")
+            return
+        self.sending_alert = True
+        try:
+            await http.post(f"{store.cloud_api}/studio/sessions/{ref}/alert",
+                            {"type": ALERT_TYPE, "message": ALERT_MESSAGE},
+                            auth=self.token)
+            self.confirming_alert = False
+            # A tag beside the live status, not a toast: on a phone a toast
+            # sits over the controls the guide may need next.
+            self.alert_sent = True
+        except Exception as e:
+            self.alert_note = self.cloud_refusal(e)
+        self.sending_alert = False
+
+    def open_captions(self):
+        self.last_caption = ""
+        self.caption_note = ""
+        self.captions_open = True
+
+    def close_captions(self):
+        self.captions_open = False
+
+    def set_caption_text(self, value):
+        self.caption_text = value
+
+    async def send_caption(self):
+        text = self.caption_text.strip()
+        if self.sending_caption or self.session_id == 0 or text == "":
+            return
+        if len(text) > CAPTION_MAX:
+            self.caption_note = (f"At most {CAPTION_MAX} characters at a "
+                                 "time. Send it in parts.")
+            return
+        ref = self.safe_ref(self.session["ref"])
+        if ref == "":
+            self.caption_note = "This session's id cannot be sent to the cloud."
+            return
+        if not await self.signed_in():
+            self.caption_note = ("This page is not signed in to the VisitX "
+                                 "cloud, so captions cannot be sent.")
+            return
+        self.sending_caption = True
+        try:
+            await http.post(
+                f"{store.cloud_api}/studio/sessions/{ref}/captions",
+                {"text": text, "final": True}, auth=self.token)
+            # Confirmed in the dialog, which stays open for the next line.
+            self.caption_text = ""
+            self.last_caption = text
+            self.caption_note = ""
+        except Exception as e:
+            self.caption_note = self.cloud_refusal(e)
+        self.sending_caption = False
 
     def open_setup(self):
         navigate(biz_url("/setup"))
@@ -723,6 +834,12 @@ class LivePage(App):
                 self.body(),
                 Modal(self.end_dialog(), open=self.confirming_end,
                       on_close=self.keep_going, title="End the tour?"),
+                Modal(self.alert_dialog(), open=self.confirming_alert,
+                      on_close=self.close_alert,
+                      title="Send an alert to every visitor?"),
+                Modal(self.captions_dialog(), open=self.captions_open,
+                      on_close=self.close_captions,
+                      title="Speak to captions"),
                 gap=24,
             ),
             all=24,
@@ -887,6 +1004,18 @@ class LivePage(App):
                 ),
                 gap=24,
             )
+        elif self.session_id != 0:
+            # While live the guide needs Next and Back first, above the QR,
+            # most of all on a phone.
+            return Column(
+                self.guide_section(),
+                self.tour_section(),
+                self.invite_section(),
+                self.visitors_section(),
+                self.replies_section(),
+                self.end_section(),
+                gap=24,
+            )
         else:
             return Column(
                 self.tour_section(),
@@ -917,6 +1046,7 @@ class LivePage(App):
                 gap=16,
             ),
             variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}},
         )
 
     # 2. Invite visitors: QR, short link, the code to say out loud.
@@ -945,13 +1075,7 @@ class LivePage(App):
                 ),
                 # The field itself, here while it is needed; it is also
                 # under More ways to join for changing it later.
-                Row(
-                    Expanded(self.address_field()),
-                    Button("Save address", variant="outline-gray",
-                           icon="device-floppy", on_click=self.save_address),
-                    gap=16, align="end",
-                    visible=not self.address_public,
-                ),
+                Column(self.address_row(), visible=not self.address_public),
                 Column(
                     Text("Join code", variant="label"),
                     Text(self.code, variant="display"),
@@ -967,17 +1091,13 @@ class LivePage(App):
                 gap=24,
             ),
             variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}},
             visible=self.session_id != 0,
         )
 
     def more_ways(self):
         return Column(
-            Row(
-                Expanded(self.address_field()),
-                Button("Save address", variant="outline-gray",
-                       icon="device-floppy", on_click=self.save_address),
-                gap=16, align="end",
-            ),
+            self.address_row(),
             Text("Send these in WhatsApp or write them to NFC tags. Each "
                  "opens VisitX in one format; for blind visitors use the "
                  "Audio link.", variant="muted"),
@@ -996,7 +1116,14 @@ class LivePage(App):
     def guide_section(self):
         return Container(
             Column(
-                Text("Guide the tour", variant="title", heading=2),
+                Row(
+                    Expanded(Text("Guide the tour", variant="title",
+                                  heading=2)),
+                    Tag("Alert sent", tone="critical", dot=True,
+                        visible=self.alert_sent),
+                    Tag("Live", tone="success", dot=True),
+                    gap=8, align="center",
+                ),
                 # role="status": a screen reader hears each new stop.
                 StatusBanner(
                     Text(f"Stop {self.position} of {len(self.titles)}"),
@@ -1007,10 +1134,25 @@ class LivePage(App):
                      visible=self.next_title != ""),
                 Text("Last stop", variant="muted",
                      visible=self.next_title == ""),
+                self.nav_row(),
                 Row(
-                    self.back_button(),
-                    Expanded(self.next_button()),
+                    Expanded(self.captions_open_button()),
+                    Expanded(Button("Alert", variant="outline-gray",
+                                    error=True, size="lg",
+                                    icon="alert-triangle", full_width=True,
+                                    on_click=self.ask_alert)),
                     gap=16, align="center",
+                ),
+                # The newest reply, where the guide looks all tour.
+                Row(
+                    Icon("message-circle"),
+                    Expanded(Column(
+                        Text("Latest reply", variant="label"),
+                        Text(self.latest_reply, variant="heading"),
+                        gap=4,
+                    )),
+                    gap=8, align="center",
+                    visible=self.latest_reply != "",
                 ),
                 Row(
                     Icon("circle-check"),
@@ -1032,6 +1174,7 @@ class LivePage(App):
                 gap=16,
             ),
             variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}},
             visible=self.session_id != 0,
         )
 
@@ -1053,6 +1196,7 @@ class LivePage(App):
                 gap=8,
             ),
             variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}},
             visible=self.session_id != 0,
         )
 
@@ -1066,26 +1210,11 @@ class LivePage(App):
                      visible=len(self.replies) == 0),
                 Text(self.collect_note, tone="warning",
                      visible=self.collect_note != ""),
-                *[Column(
-                    Row(
-                        Icon("urgent"),
-                        Text(r["at"], variant="heading", tone="danger"),
-                        Expanded(Text(r["label"], variant="title",
-                                      tone="danger")),
-                        gap=16, align="center",
-                        visible=r["urgent"],
-                    ),
-                    Row(
-                        Text(r["at"], variant="heading"),
-                        Expanded(Text(r["label"], variant="title")),
-                        gap=16, align="center",
-                        visible=not r["urgent"],
-                    ),
-                    gap=0,
-                ) for r in self.replies],
+                *[self.reply_line(r) for r in self.replies],
                 gap=16,
             ),
             variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}},
             visible=self.session_id != 0,
         )
 
@@ -1097,6 +1226,153 @@ class LivePage(App):
                    icon="player-stop", on_click=self.ask_end),
             visible=self.session_id != 0,
         )
+
+    def nav_row(self):
+        if viewport.compact:
+            # Two equal halves on a phone, so Next never runs off the card.
+            return Row(
+                Expanded(self.phone_back_button()),
+                Expanded(self.phone_next_button()),
+                gap=8, align="center",
+            )
+        return Row(
+            self.back_button(),
+            Expanded(self.next_button()),
+            gap=16, align="center",
+        )
+
+    # Back and Next for a phone: the same states, filling their half.
+    def phone_back_button(self):
+        if self.moving or self.position <= 1:
+            return Button("Back", variant="outline-gray", size="lg",
+                          icon="arrow-left", full_width=True, disabled=True)
+        else:
+            return Button("Back", variant="outline-gray", size="lg",
+                          icon="arrow-left", full_width=True,
+                          on_click=self.previous_stop)
+
+    def phone_next_button(self):
+        if self.moving:
+            return Button("Moving...", size="lg", full_width=True,
+                          disabled=True)
+        elif self.position >= len(self.titles):
+            return Button("Last stop", size="lg", full_width=True,
+                          disabled=True)
+        else:
+            return Button("Next", size="lg", icon="arrow-right",
+                          icon_position="right", full_width=True,
+                          on_click=self.next_stop)
+
+    def address_row(self):
+        if viewport.compact:
+            # The field needs the whole width on a phone.
+            return Column(
+                self.address_field(),
+                Row(Button("Save address", variant="outline-gray",
+                           icon="device-floppy",
+                           on_click=self.save_address)),
+                gap=8,
+            )
+        return Row(
+            Expanded(self.address_field()),
+            Button("Save address", variant="outline-gray",
+                   icon="device-floppy", on_click=self.save_address),
+            gap=16, align="end",
+        )
+
+    def reply_line(self, r):
+        if viewport.compact:
+            # The time above the reply, so the words get the full width.
+            return Column(
+                Row(
+                    Icon("urgent", visible=r["urgent"]),
+                    Text(r["at"], variant="label"),
+                    gap=8, align="center",
+                ),
+                Text(r["label"], variant="title", tone="danger",
+                     visible=r["urgent"]),
+                Text(r["label"], variant="title", visible=not r["urgent"]),
+                gap=4,
+            )
+        return Column(
+            Row(
+                Icon("urgent"),
+                Text(r["at"], variant="heading", tone="danger"),
+                Expanded(Text(r["label"], variant="title", tone="danger")),
+                gap=16, align="center",
+                visible=r["urgent"],
+            ),
+            Row(
+                Text(r["at"], variant="heading"),
+                Expanded(Text(r["label"], variant="title")),
+                gap=16, align="center",
+                visible=not r["urgent"],
+            ),
+            gap=0,
+        )
+
+    def captions_open_button(self):
+        if viewport.compact:
+            # "Speak to captions" does not fit beside Alert on a phone.
+            return Button("Captions", variant="outline-gray", size="lg",
+                          icon="microphone", full_width=True,
+                          on_click=self.open_captions)
+        else:
+            return Button("Speak to captions", variant="outline-gray",
+                          size="lg", icon="microphone", full_width=True,
+                          on_click=self.open_captions)
+
+    def alert_dialog(self):
+        return Column(
+            Text("Every visitor's phone shows this full screen: "
+                 f"\"{ALERT_MESSAGE}\""),
+            Text(self.alert_note, tone="danger",
+                 visible=self.alert_note != ""),
+            Row(
+                Spacer(),
+                Button("Cancel", variant="outline-gray",
+                       on_click=self.close_alert),
+                self.alert_send_button(),
+                gap=8,
+            ),
+            gap=16,
+        )
+
+    def alert_send_button(self):
+        if self.sending_alert:
+            return Button("Sending...", error=True, disabled=True)
+        else:
+            return Button("Send alert", error=True, icon="alert-triangle",
+                          on_click=self.send_alert)
+
+    def captions_dialog(self):
+        return Column(
+            Input(TextArea(value=self.caption_text,
+                           on_change=self.set_caption_text, rows=4),
+                  label="What you say",
+                  hint="Tap the microphone on your phone keyboard to "
+                       "dictate, then send. Visitors on captions see it."),
+            Text(f"Sent: {self.last_caption}", tone="success",
+                 visible=self.last_caption != ""),
+            Text(self.caption_note, tone="danger",
+                 visible=self.caption_note != ""),
+            Row(
+                Spacer(),
+                Button("Close", variant="outline-gray",
+                       on_click=self.close_captions),
+                self.caption_send_button(),
+                gap=8,
+            ),
+            gap=16,
+        )
+
+    def caption_send_button(self):
+        if self.sending_caption:
+            return Button("Sending...", variant="secondary-gray",
+                          disabled=True)
+        else:
+            return Button("Send", variant="secondary-gray", icon="send",
+                          on_click=self.send_caption)
 
     def resend_button(self):
         if self.resending:
