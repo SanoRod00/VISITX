@@ -1,0 +1,102 @@
+{
+  "venue": "Volcanoes demo",
+  "tour": "Gorilla trek briefing",
+  "joinCode": "GOR1",
+  "signLanguage": "asl",
+  "pictures": "Each stop's picture is Teta's drawing visit/public/mock-media/picture-sN.svg, copied to cloud/media/gor1-picture-sN.svg by scripts/gor1_pictures.py and published as /media/gor1-picture-sN.svg. The sign-sN.mp4 files beside them are placeholders and are never published.",
+  "stops": [
+    {
+      "position": 1,
+      "title": "Welcome and today’s plan",
+      "text": "Welcome to Volcanoes National Park. Today we walk for about one hour to reach a gorilla family. We spend one hour with them, then walk back together.",
+      "simpleText": "We walk to the gorillas. We stay one hour. Then we walk back.",
+      "markerId": null,
+      "pictureSteps": [
+        "We walk together",
+        "About one hour",
+        "Then we meet the gorillas"
+      ],
+      "picture": "/media/gor1-picture-s1.svg",
+      "audioDescription": "Stop 1. Welcome. You are at the briefing hut with your group and the ranger. The hut is outdoors, under a roof. Today the group walks for about one hour to reach a gorilla family, spends one hour with them, and then walks back together. CHECK: confirm the walk time with the rangers; it changes with where the family is that day.",
+      "sensoryNote": "The briefing hut can be busy, with many groups talking at once. Tell the ranger if you need a quieter place to wait.",
+      "touchNote": "You may touch the benches and the posts of the hut. CHECK: ask the rangers whether visitors may hold a walking stick here."
+    },
+    {
+      "position": 2,
+      "title": "Stay 7 metres away",
+      "text": "Always stay at least seven metres from the gorillas. If a gorilla comes closer, slowly step back. Never touch them.",
+      "simpleText": "Stay far from the gorillas. Seven metres.",
+      "markerId": null,
+      "pictureSteps": [
+        "Stand back",
+        "Seven metres",
+        "Stay calm"
+      ],
+      "picture": "/media/gor1-picture-s2.svg",
+      "audioDescription": "Stop 2. Keep your distance. Seven metres is about the length of two cars, end to end. Stay at least that far from the gorillas at all times. If a gorilla walks towards you, take slow steps back. Never touch a gorilla, even if it comes close.",
+      "sensoryNote": "The forest path is quiet and shaded. It can be muddy and slippery.",
+      "touchNote": "Do not touch the gorillas or the plants they are eating. You may hold the ranger's hand or arm on steep parts of the path. CHECK: confirm with the rangers that they offer a hand on steep parts."
+    },
+    {
+      "position": 3,
+      "title": "How to behave near the gorillas",
+      "text": "Speak quietly and move slowly. Do not point or stare into their eyes. If a gorilla charges, crouch down, look away and stay still. The ranger will guide you.",
+      "simpleText": "Be quiet. Move slowly. If a gorilla runs at you, crouch and stay still.",
+      "markerId": null,
+      "pictureSteps": [
+        "Speak softly",
+        "Move slowly",
+        "Crouch and look away"
+      ],
+      "picture": "/media/gor1-picture-s3.svg",
+      "audioDescription": "Stop 3. Near the gorillas. When you are with the family, speak softly and move slowly. Do not point at the gorillas, and do not look straight into their eyes. If a gorilla runs towards you, crouch down, look at the ground and stay still. The ranger stays beside the group and tells you what to do.",
+      "sensoryNote": "Everyone is very quiet here. Gorillas may make sudden loud sounds, such as beating their chest or grunting.",
+      "touchNote": "Do not touch the gorillas. Keep your hands close to your body."
+    },
+    {
+      "position": 4,
+      "title": "Photos, noise and health",
+      "text": "Photos are allowed without flash. Keep your phone on silent. If you feel sick or have a cold, tell the ranger now, because gorillas can catch human illnesses.",
+      "simpleText": "Photos are OK. No flash. Phone on silent. Tell the ranger if you feel sick.",
+      "markerId": null,
+      "pictureSteps": [
+        "Photos without flash",
+        "Phone on silent",
+        "Feeling sick? Tell the ranger"
+      ],
+      "picture": "/media/gor1-picture-s4.svg",
+      "audioDescription": "Stop 4. Photos and health. You may take photos, but turn off the flash first. Put your phone on silent now, so it does not ring near the gorillas. If you feel sick, or you have a cold or a cough, tell the ranger before the walk. Gorillas can catch illnesses from people. CHECK: confirm the rangers' rule for visitors who are unwell.",
+      "sensoryNote": "Camera clicks and phone sounds can startle the gorillas, so the group keeps phones silent.",
+      "touchNote": "Nothing to touch at this stop."
+    }
+  ],
+  "visitInfo": {
+    "quietSpace": "The bench behind the briefing hut. Tell the ranger and you can rest there at any time.",
+    "areas": [
+      {
+        "name": "Briefing hut",
+        "photo": "/media/gor1-picture-s1.svg",
+        "description": "You meet your group and the ranger here. It is outdoors and under a roof.",
+        "loud": 2,
+        "bright": 2,
+        "busy": 3
+      },
+      {
+        "name": "Forest walk",
+        "photo": "/media/gor1-picture-s2.svg",
+        "description": "A walk of about one hour on a muddy path. The ranger walks in front.",
+        "loud": 1,
+        "bright": 1,
+        "busy": 2
+      },
+      {
+        "name": "Gorilla family",
+        "photo": "/media/gor1-picture-s3.svg",
+        "description": "Everyone stays very quiet. Gorillas may make sudden sounds.",
+        "loud": 2,
+        "bright": 1,
+        "busy": 2
+      }
+    ]
+  }
+}

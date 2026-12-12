@@ -22,6 +22,12 @@ language bsl), with its [PLACEHOLDERS] kept for editing on the Stops page.
 "Make HACK1 stops ready" writes its mock audio and picture rows and no sign
 row: there is no HACK1 clip, so its stops say "No sign video yet".
 
+"Load GOR1 tour" loads the third demo tour from docs/demo/gorilla-trek.json
+(Teta's gorilla trek briefing, join code GOR1, sign language asl). "Make
+GOR1 stops ready" writes mock audio rows and, as each stop's picture, Teta's
+drawing at /media/gor1-picture-sN.svg (scripts/gor1_pictures.py copies them
+into cloud/media). No sign row: her sign clips are placeholders.
+
 Running it twice is safe: it skips tables that exist and does not add the
 venue, the tour or its stops a second time.
 
@@ -62,6 +68,11 @@ DEMO_JOIN_CODE = "DEMO1"
 HACK_VENUE_REF = "hackathon-venue"
 HACK_TOUR_REF = "hackathon-room-tour"
 HACK_JOIN_CODE = "HACK1"
+
+# The third demo tour, from docs/demo/gorilla-trek.json (Teta's mock tour).
+GOR_VENUE_REF = "volcanoes-demo"
+GOR_TOUR_REF = "gorilla-trek-briefing"
+GOR_JOIN_CODE = "GOR1"
 
 # How many rows one read takes. Far above the demo's needs.
 ROW_WINDOW = 500
@@ -111,6 +122,10 @@ class SetupPage(App):
     hack_stops = State(0)      # of the 4 HACK1 stop refs, how many exist
     hack_ready = State(0)      # of those, how many are ready
     hack_loading = State(False)
+    gor_loaded = State(False)
+    gor_stops = State(0)       # of the 4 GOR1 stop refs, how many exist
+    gor_ready = State(0)       # of those, how many are ready
+    gor_loading = State(False)
     ready_note = State("")
     seed_error = State("")     # the last set-up failure, shown on the page
     step = State("")           # what set-up was doing, for seed_error
@@ -211,9 +226,14 @@ class SetupPage(App):
         await self.find_hack()
 
     async def find_hack(self):
+        """HACK1 and GOR1: whether each is loaded, and how many stops are
+        ready."""
         self.hack_loaded = False
         self.hack_stops = 0
         self.hack_ready = 0
+        self.gor_loaded = False
+        self.gor_stops = 0
+        self.gor_ready = 0
         if self.t_tours == "" or self.t_stops == "":
             return
         tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
@@ -230,6 +250,19 @@ class SetupPage(App):
         self.hack_ready = len([
             s for s in mine if s["data"].get("status", "") == "ready"])
         self.hack_loaded = tour and self.hack_stops == 4
+        # GOR1, from the same rows.
+        tour = any(t["data"].get("join_code", "") == GOR_JOIN_CODE
+                   for t in tours)
+        mine = [s for s in stops
+                if s["data"].get("tour_id", "") == GOR_TOUR_REF]
+        refs = [s["data"].get("ref", "") for s in mine]
+        self.gor_stops = len([
+            r for r in ["gorilla-trek-briefing-1", "gorilla-trek-briefing-2",
+                        "gorilla-trek-briefing-3", "gorilla-trek-briefing-4"]
+            if r in refs])
+        self.gor_ready = len([
+            s for s in mine if s["data"].get("status", "") == "ready"])
+        self.gor_loaded = tour and self.gor_stops == 4
 
     async def load(self):
         try:
@@ -813,6 +846,138 @@ class SetupPage(App):
         self.hack_loading = False
         self.working = False
 
+    async def seed_gor(self):
+        """The GOR1 tour from docs/demo/gorilla-trek.json, like seed_hack:
+        only missing rows are written. Its CHECK: notes are kept for the
+        venue to confirm; visitors never see or hear them."""
+        self.step = "reading venues"
+        venues = await workpeg.get_rows(self.t_venues, limit=ROW_WINDOW)
+        if not any(v["data"].get("ref", "") == GOR_VENUE_REF
+                   for v in venues):
+            self.step = "adding the GOR1 venue"
+            top = venues[0]["position"] if len(venues) > 0 else 0
+            await workpeg.add_row(self.t_venues, {
+                "data": {"ref": GOR_VENUE_REF, "name": "Volcanoes demo"},
+                "position": top + 1000,
+            })
+
+        self.step = "reading tours"
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        if not any(t["data"].get("join_code", "") == GOR_JOIN_CODE
+                   for t in tours):
+            self.step = "adding the GOR1 tour"
+            top = tours[0]["position"] if len(tours) > 0 else 0
+            await workpeg.add_row(self.t_tours, {
+                "data": {"ref": GOR_TOUR_REF, "venue_id": GOR_VENUE_REF,
+                         "title": "Gorilla trek briefing",
+                         "join_code": GOR_JOIN_CODE,
+                         "sign_language": "asl"},
+                "position": top + 1000,
+            })
+
+        wanted = [
+                {"position": 1000, "data": {
+                    "ref": "gorilla-trek-briefing-1",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 1,
+                    "title": "Welcome and today’s plan",
+                    "text": "Welcome to Volcanoes National Park. Today we walk for about one hour to reach a gorilla family. We spend one hour with them, then walk back together.",
+                    "simple_text": "We walk to the gorillas. We stay one hour. Then we walk back.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["We walk together", "About one hour", "Then we meet the gorillas"],
+                    "audio_description": "Stop 1. Welcome. You are at the briefing hut with your group and the ranger. The hut is outdoors, under a roof. Today the group walks for about one hour to reach a gorilla family, spends one hour with them, and then walks back together. CHECK: confirm the walk time with the rangers; it changes with where the family is that day.",
+                    "sensory_note": "The briefing hut can be busy, with many groups talking at once. Tell the ranger if you need a quieter place to wait.",
+                    "touch_note": "You may touch the benches and the posts of the hut. CHECK: ask the rangers whether visitors may hold a walking stick here.",
+                }},
+                {"position": 2000, "data": {
+                    "ref": "gorilla-trek-briefing-2",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 2,
+                    "title": "Stay 7 metres away",
+                    "text": "Always stay at least seven metres from the gorillas. If a gorilla comes closer, slowly step back. Never touch them.",
+                    "simple_text": "Stay far from the gorillas. Seven metres.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Stand back", "Seven metres", "Stay calm"],
+                    "audio_description": "Stop 2. Keep your distance. Seven metres is about the length of two cars, end to end. Stay at least that far from the gorillas at all times. If a gorilla walks towards you, take slow steps back. Never touch a gorilla, even if it comes close.",
+                    "sensory_note": "The forest path is quiet and shaded. It can be muddy and slippery.",
+                    "touch_note": "Do not touch the gorillas or the plants they are eating. You may hold the ranger's hand or arm on steep parts of the path. CHECK: confirm with the rangers that they offer a hand on steep parts.",
+                }},
+                {"position": 3000, "data": {
+                    "ref": "gorilla-trek-briefing-3",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 3,
+                    "title": "How to behave near the gorillas",
+                    "text": "Speak quietly and move slowly. Do not point or stare into their eyes. If a gorilla charges, crouch down, look away and stay still. The ranger will guide you.",
+                    "simple_text": "Be quiet. Move slowly. If a gorilla runs at you, crouch and stay still.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Speak softly", "Move slowly", "Crouch and look away"],
+                    "audio_description": "Stop 3. Near the gorillas. When you are with the family, speak softly and move slowly. Do not point at the gorillas, and do not look straight into their eyes. If a gorilla runs towards you, crouch down, look at the ground and stay still. The ranger stays beside the group and tells you what to do.",
+                    "sensory_note": "Everyone is very quiet here. Gorillas may make sudden loud sounds, such as beating their chest or grunting.",
+                    "touch_note": "Do not touch the gorillas. Keep your hands close to your body.",
+                }},
+                {"position": 4000, "data": {
+                    "ref": "gorilla-trek-briefing-4",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 4,
+                    "title": "Photos, noise and health",
+                    "text": "Photos are allowed without flash. Keep your phone on silent. If you feel sick or have a cold, tell the ranger now, because gorillas can catch human illnesses.",
+                    "simple_text": "Photos are OK. No flash. Phone on silent. Tell the ranger if you feel sick.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Photos without flash", "Phone on silent", "Feeling sick? Tell the ranger"],
+                    "audio_description": "Stop 4. Photos and health. You may take photos, but turn off the flash first. Put your phone on silent now, so it does not ring near the gorillas. If you feel sick, or you have a cold or a cough, tell the ranger before the walk. Gorillas can catch illnesses from people. CHECK: confirm the rangers' rule for visitors who are unwell.",
+                    "sensory_note": "Camera clicks and phone sounds can startle the gorillas, so the group keeps phones silent.",
+                    "touch_note": "Nothing to touch at this stop.",
+                }},
+        ]
+        self.step = "reading stops"
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        have = [s["data"].get("ref", "") for s in stops]
+        top = stops[0]["position"] if len(stops) > 0 else 0
+        for i in range(len(wanted)):
+            ref = wanted[i]["data"]["ref"]
+            if not (ref in have):
+                self.step = "adding stop " + ref
+                top = top + 1000
+                await workpeg.add_row(self.t_stops, {
+                    "data": wanted[i]["data"], "position": top})
+        self.step = ""
+
+    async def load_gor(self):
+        """The "Load GOR1 tour" button: the tables (and the new stop
+        columns, which GOR1 uses) first, then the tour."""
+        if self.working:
+            return
+        self.working = True
+        self.gor_loading = True
+        self.seed_error = ""
+        self.step = "finding tables"
+        try:
+            await self.find_tables()
+            self.step = "creating tables"
+            await self.create_missing()
+            if self.stops_need_fields:
+                self.step = "adding the new stop columns"
+                await self.add_stop_fields()
+            await self.seed_gor()
+        except Exception as e:
+            self.seed_error = f"Loading GOR1 stopped while {self.step}: {e.message}"
+        await self.load()
+        if self.seed_error != "":
+            toast(self.seed_error, kind="danger")
+        elif self.gor_loaded:
+            toast("The GOR1 tour is loaded. Check its CHECK: notes on the "
+                  "Stops page.", kind="success")
+        else:
+            self.seed_error = ("The writes were accepted, but GOR1 is still "
+                               "incomplete. Press the button again.")
+            toast(self.seed_error, kind="warning")
+        self.gor_loading = False
+        self.working = False
+
     async def set_up(self):
         if self.working:
             return
@@ -857,18 +1022,25 @@ class SetupPage(App):
     # ---- demo stops ready without generation -------------------------------
 
     async def make_demo_ready(self):
-        await self.make_ready(DEMO_TOUR_REF, True)
+        await self.make_ready(DEMO_TOUR_REF, True, False)
 
     async def make_hack_ready(self):
         # No HACK1 sign clip exists (no Signapse credit): no sign rows.
-        await self.make_ready(HACK_TOUR_REF, False)
+        await self.make_ready(HACK_TOUR_REF, False, False)
 
-    async def make_ready(self, tour_ref, with_sign):
+    async def make_gor_ready(self):
+        # Teta's sign-sN.mp4 files are placeholders: no sign rows. Her
+        # drawings are the pictures (scripts/gor1_pictures.py).
+        await self.make_ready(GOR_TOUR_REF, False, True)
+
+    async def make_ready(self, tour_ref, with_sign, drawings):
         """Mock media rows for each stop of one demo tour, then status
         ready. Safe to press twice: a media row whose ref exists only has
         its url brought in line with media_base(), and a stop that is
         ready is written ready again. with_sign: point sign at the real
-        clip in cloud/media (DEMO1 only)."""
+        clip in cloud/media (DEMO1 only). drawings: the picture is the
+        stop's drawing, /media/gor1-picture-sN.svg (GOR1 only), not the
+        mock steps file."""
         if self.working or self.readying:
             return
         if self.t_stops == "" or self.t_media == "" or self.t_tours == "":
@@ -900,7 +1072,8 @@ class SetupPage(App):
             for s in mine:
                 d = s["data"]
                 self.step = "making media for " + d.get("ref", "")
-                for row in self.mock_media(d, base, language, with_sign):
+                for row in self.mock_media(d, base, language, with_sign,
+                                           drawings):
                     signs = [m for m in media
                              if row["format"] == "sign"
                              and m["data"].get("stop_id", "") == row["stop_id"]
@@ -945,8 +1118,11 @@ class SetupPage(App):
             self.ready_note = f"Stopped while {self.step}: {e.message}"
         await self.load()
         if self.ready_note == "":
-            count = (self.demo_ready if tour_ref == DEMO_TOUR_REF
-                     else self.hack_ready)
+            count = self.demo_ready
+            if tour_ref == HACK_TOUR_REF:
+                count = self.hack_ready
+            if tour_ref == GOR_TOUR_REF:
+                count = self.gor_ready
             self.ready_note = f"{count} of {DEMO_STOP_COUNT} stops ready"
             toast(self.ready_note, kind="success")
         else:
@@ -984,7 +1160,7 @@ class SetupPage(App):
         MEDIA_BASE_URL is the same "/media" (docs/SPEC.md, media)."""
         return "/media"
 
-    def mock_media(self, stop, base, language, with_sign):
+    def mock_media(self, stop, base, language, with_sign, drawings):
         """One stop's media rows: sign for the real demo clip (with_sign),
         audio and picture as generate_stop's mock provider writes them.
         language is the tour's sign_language, as in the Function."""
@@ -1014,9 +1190,20 @@ class SetupPage(App):
             steps_text = json.dumps(steps)
             picture = self.sha256_text("picture" + NUL + language + NUL
                                        + MOCK_PICTURE_VOICE + NUL + steps_text)
-            out.append(self.media_row(ref, "picture", picture,
-                                      f"{base}/mock/picture/{picture}.json",
-                                      len(self.utf8(steps_text))))
+            if drawings:
+                # Teta's drawing for this stop, copied into cloud/media by
+                # scripts/gor1_pictures.py; sizes as copied there.
+                n = stop.get("position", 0)
+                sizes = [0, 844, 786, 570, 713]
+                size = sizes[n] if n >= 1 and n <= 4 else 0
+                out.append(self.media_row(ref, "picture", picture,
+                                          f"{base}/gor1-picture-s{n}.svg",
+                                          size))
+            else:
+                out.append(self.media_row(
+                    ref, "picture", picture,
+                    f"{base}/mock/picture/{picture}.json",
+                    len(self.utf8(steps_text))))
         return out
 
     def media_row(self, stop_ref, media_format, digest, url, size):
@@ -1285,6 +1472,33 @@ class SetupPage(App):
                          "HACK1 stops to ready. No sign video: those stops "
                          "say No sign video yet.",
                          variant="caption", visible=self.hack_loaded),
+                    Row(
+                        Expanded(Text("Third demo tour GOR1",
+                                      weight="semibold")),
+                        self.gor_tag(),
+                        gap=8, align="center",
+                    ),
+                    Row(
+                        Expanded(Text("Gorilla trek briefing at Volcanoes "
+                                      "demo, sign language ASL, 4 stops. "
+                                      "Check its CHECK: notes on the Stops "
+                                      "page.", variant="muted")),
+                        self.gor_button(),
+                        gap=16, align="center",
+                    ),
+                    Row(
+                        Expanded(Text(f"{self.gor_ready} of "
+                                      f"{DEMO_STOP_COUNT} stops ready",
+                                      variant="muted")),
+                        self.gor_ready_button(),
+                        gap=16, align="center",
+                        visible=self.gor_loaded,
+                    ),
+                    Text("Writes mock audio rows, uses the trek drawings as "
+                         "the pictures (run scripts/gor1_pictures.py once "
+                         "on the cloud computer) and sets the GOR1 stops to "
+                         "ready. No sign video.",
+                         variant="caption", visible=self.gor_loaded),
                     gap=16,
                 ),
                 variant="card", padding=24,
@@ -1313,6 +1527,31 @@ class SetupPage(App):
             return Button("Make HACK1 stops ready (no generation)",
                           variant="outline-gray", icon="circle-check",
                           on_click=self.make_hack_ready,
+                          visible=not self.readying)
+
+    def gor_tag(self):
+        if self.gor_loaded:
+            return Tag("Loaded", tone="success", dot=True)
+        else:
+            return Tag("Not loaded", tone="neutral", dot=True)
+
+    def gor_button(self):
+        if self.gor_loading:
+            return Button("Loading GOR1...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Load GOR1 tour", variant="outline-gray",
+                          icon="database-import", on_click=self.load_gor,
+                          visible=not self.gor_loaded and not self.working)
+
+    def gor_ready_button(self):
+        if self.readying_tour == GOR_TOUR_REF:
+            return Button("Making stops ready...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Make GOR1 stops ready (no generation)",
+                          variant="outline-gray", icon="circle-check",
+                          on_click=self.make_gor_ready,
                           visible=not self.readying)
 
     def ready_button(self):
