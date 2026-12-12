@@ -136,6 +136,7 @@ class ImpactPage(App):
                         gap=16,
                     ),
                     variant="card", padding=24,
+                    style={"@compact": {"padding": "var(--space-md)"}},
                 ),
                 gap=24,
             )
