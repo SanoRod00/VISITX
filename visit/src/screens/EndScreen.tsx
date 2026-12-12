@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Frown, Meh, Smile, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Frown, House, Meh, Smile, X } from 'lucide-react';
 import { ForestCutout } from '../components/ForestCutout';
 import { logEvent } from '../engine';
 
@@ -63,6 +64,11 @@ export function EndScreen() {
                 </div>
               </fieldset>
             )}
+            {/* Home is the Join screen: rejoin by code or QR, or join another tour. */}
+            <Link to="/" className="button button-pill end-home">
+              <House aria-hidden="true" size={20} strokeWidth={2.4} />
+              Back to home
+            </Link>
           </div>
         </div>
         <div className="paper-side">
