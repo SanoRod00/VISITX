@@ -37,7 +37,8 @@ Function's own.
 from workpeg.ui import (
     App, State, Padding, Column, Row, Container, ConstrainedBox, Expanded,
     Text, Icon, Button, Audio, Input, TextInput, TextArea, Select, Progress,
-    biz_url, navigate, on_table_change, set_title, store, toast, workpeg,
+    biz_url, navigate, on_table_change, set_title,
+    Theme, set_color_scheme, set_theme, store, toast, workpeg,
 )
 from workpeg.ui.rtc import MediaRecorder, media_devices
 
@@ -92,6 +93,10 @@ class CreatePage(App):
     async def on_mount(self):
         store.page_title = "New tour"
         set_title("New tour")
+        # [Sano] The Live page paints the GuideLive forest theme, and set_theme
+        # is app-wide, so each page puts the Studio's own theme back.
+        set_theme(Theme(primary="#F2A541", primary_fg="#0B2A20", radius="12px"))
+        set_color_scheme("system")
         on_table_change(self.changed)      # register BEFORE the first await
         await self.load()
 
