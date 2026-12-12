@@ -5,7 +5,7 @@ GET tours -> { tours: [{ id, title, venue, joinCode, stopCount, readyCount }] }
 from workpeg.ui import (
     App, State, Padding, Column, Row, Container, Expanded, Text, Icon, Button,
     Theme, biz_url, http, navigate, set_color_scheme, set_theme, set_title,
-    store,
+    store, viewport,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -85,26 +85,49 @@ class HomePage(App):
                                      on_click=self.go_new))
         else:
             return Column(
-                *[Container(
-                    Row(
-                        Icon("route", size=24),
-                        Expanded(Column(
-                            Text(t["title"], weight="semibold"),
-                            Text(f"{t['stopCount']} stops, "
-                                 f"{t['readyCount']} ready, "
-                                 f"join code {t['joinCode']}",
-                                 variant="muted"),
-                            gap=4,
-                        )),
-                        Button("Open", variant="outline-gray",
-                               icon="list-details", rounded=True,
-                               on_click=lambda: self.open_tour(t["id"])),
-                        Button("Go live", variant="ghost-gray",
-                               icon="broadcast", rounded=True,
-                               on_click=lambda: self.go_live(t["id"])),
-                        align="center", gap=16,
-                    ),
-                    variant="card", padding=24,
-                  ) for t in self.tours],
+                *[Container(self.tour_row(t), variant="card", padding=24,
+                            style={"@compact": {"padding": "var(--space-md)"}})
+                  for t in self.tours],
                 gap=16,
             )
+
+    def tour_about(self, t):
+        return Row(
+            Icon("route", size=24),
+            Expanded(Column(
+                Text(t["title"], weight="semibold"),
+                Text(f"{t['stopCount']} stops, "
+                     f"{t['readyCount']} ready, "
+                     f"join code {t['joinCode']}",
+                     variant="muted"),
+                gap=4,
+            )),
+            align="center", gap=16,
+        )
+
+    def tour_row(self, t):
+        if viewport.compact:
+            # On a phone the actions get their own line under the tour.
+            return Column(
+                self.tour_about(t),
+                Row(
+                    Button("Open", variant="outline-gray",
+                           icon="list-details", rounded=True,
+                           on_click=lambda: self.open_tour(t["id"])),
+                    Button("Go live", variant="ghost-gray",
+                           icon="broadcast", rounded=True,
+                           on_click=lambda: self.go_live(t["id"])),
+                    gap=8,
+                ),
+                gap=16,
+            )
+        return Row(
+            Expanded(self.tour_about(t)),
+            Button("Open", variant="outline-gray",
+                   icon="list-details", rounded=True,
+                   on_click=lambda: self.open_tour(t["id"])),
+            Button("Go live", variant="ghost-gray",
+                   icon="broadcast", rounded=True,
+                   on_click=lambda: self.go_live(t["id"])),
+            align="center", gap=16,
+        )
