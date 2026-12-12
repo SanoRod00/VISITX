@@ -977,12 +977,14 @@ fieldset {
 
 .tour-top {
   display: flex;
+  flex-wrap: wrap; /* at 200% text the chips take a second line instead of leaving the screen */
   align-items: center;
   gap: 8px;
   padding: 0 4px;
 }
 
 .tour-format {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1044,6 +1046,19 @@ fieldset {
 .tour[data-format='picture'] .tour-status.is-reconnecting {
   background: #fbeedc;
   color: #7a3a04;
+}
+
+button.tour-icon-link,
+button.tour-rail-mark {
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tour-leave {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #0f3d2e;
 }
 
 .tour-icon-link {
@@ -1473,6 +1488,8 @@ fieldset {
   position: sticky;
   bottom: 16px;
   z-index: 5;
+  /* Docked over the stop: a fade in the page colour shows the text slides under it. */
+  box-shadow: 0 -20px 24px -4px var(--page);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1653,6 +1670,7 @@ fieldset {
     width: 60px;
     height: 60px;
     border-radius: 50%;
+    border: 0;
     background: var(--amber);
     color: #0f3d2e;
   }
@@ -1755,6 +1773,7 @@ fieldset {
   .tour-controls {
     grid-area: controls;
     position: static;
+    box-shadow: none;
     gap: 14px;
     margin-top: 0;
     padding: 22px;
@@ -2647,6 +2666,10 @@ fieldset {
   letter-spacing: -0.02em;
 }
 
+.end-home {
+  text-decoration: none;
+}
+
 .end-thanks {
   font-size: 1rem;
   color: var(--ink-2);
@@ -2755,6 +2778,113 @@ fieldset {
   z-index: 90;
   pointer-events: none;
   box-shadow: inset 0 0 0 0.5rem var(--accent);
+}
+
+/* ---------------------------------------------------------------------------
+   Interaction: hover only where a pointer really hovers (no sticky hover on
+   touch). Colour changes only, so calm mode and reduced motion stay calm:
+   their rules further down switch every transition off.
+   --------------------------------------------------------------------------- */
+
+.button,
+.format-option,
+.switch-card,
+.tour-nav,
+.tour-reply,
+.tour-tool,
+.tour-icon-link,
+.tour-rail-mark,
+.tour-rail-stop,
+.tour-pill-button,
+.tour-replay,
+.tour-play,
+.reply-card,
+.reply-close,
+.reply-send,
+.end-rate,
+.ready-expect,
+.settings-format,
+.settings-size,
+.alert-button {
+  transition:
+    transform 100ms ease-out,
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out,
+    filter 150ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Filled buttons: a touch lighter, whatever their format colour. */
+  .button-pill:hover:not(:disabled),
+  .tour-reply:hover,
+  .reply-send:hover:not(:disabled),
+  .tour-pill-button:hover,
+  .tour-leave:hover,
+  .tour-rail-mark:hover {
+    filter: brightness(1.12);
+  }
+
+  .button-pill-light:hover:not(:disabled) {
+    border-color: var(--line-strong);
+    background: #f1f4ef;
+    filter: none;
+  }
+
+  /* White cards on the light pages: the border darkens, the card lifts a little. */
+  .format-option:hover,
+  .reply-card:hover,
+  .end-rate:hover,
+  .settings-format:hover:not(.is-selected),
+  .settings-size:hover:not(.is-selected) {
+    border-color: var(--control-line);
+    box-shadow: 0 6px 18px rgba(15, 61, 46, 0.1);
+  }
+
+  .reply-close:hover {
+    border-color: var(--control-line);
+    background: #f1f4ef;
+  }
+
+  .switch-card:hover,
+  .ready-expect:hover {
+    background: #e7ece5;
+  }
+
+  /* Tour panels (dark bento, light picture guide): use the panel's own tones. */
+  .tour-nav:hover:not(:disabled) {
+    border-color: var(--on-muted);
+    background: var(--panel-2);
+  }
+
+  .tour-tool:hover,
+  .tour-icon-link:not(.tour-leave):hover {
+    background: var(--panel-2);
+    border-color: var(--edge);
+  }
+
+  .tour-rail-stop:hover:not([aria-current='step']) {
+    border-color: var(--fmt);
+  }
+
+  .tour-replay:hover {
+    filter: brightness(1.15);
+  }
+
+  .tour-play:hover {
+    box-shadow: 0 0 0 14px rgba(255, 255, 255, 0.24);
+  }
+
+  .alert-button:hover {
+    background: #ffecec;
+  }
+}
+
+/* Toasts: the close button keeps its small look but gets a 44 px hit area. */
+[data-sonner-toast] [data-close-button]::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
 }
 
 @media (prefers-reduced-motion: reduce) {
