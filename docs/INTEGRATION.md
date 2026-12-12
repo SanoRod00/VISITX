@@ -73,11 +73,12 @@ show yourself, use `forVisitors(text)` from `visit/src/audio/index.ts`.
 
 ## Switch-over, when your `/join/<code>` screens are merged
 
-In `studio/ui/pages/live.py`, change the two constants at the top:
+In `studio/ui/pages/live.py`, change the three constants at the top:
 
 ```python
 JOIN_PATH = "/join/"        # was "/visit.html?code="
 JOIN_FORMAT = "?format="    # was "&format="
+JOIN_ENTRY = ""             # was "/visit.html": the page that asks for a code
 ```
 
 The QR code and the share links follow them. The audio link stays `/audio.html?code=`.

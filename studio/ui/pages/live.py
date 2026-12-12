@@ -21,7 +21,7 @@ row's guide_token column is unused and stays "pending".
 """
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Icon, Image, Input, Modal, TextInput, Select, StatusBanner, biz_url, clock, copy, dates, http,
+    Accordion, AccordionItem, Button, Icon, Image, Input, Modal, TextInput, Select, StatusBanner, biz_url, clock, copy, dates, http,
     navigate, on_table_change, route, set_interval, set_title, store, toast,
     workpeg,
 )
@@ -39,6 +39,7 @@ ROW_WINDOW = 500
 REPLY_WINDOW = 50
 COLLECT_EVERY = 2000       # ms between reply collections
 COLLECT_LIMIT = 100
+VISITORS_EVERY = 5000      # ms between counts of connected phones
 
 # A ref goes into the cloud's URL, and people can edit rows, so only these
 # characters are sent.
@@ -50,6 +51,9 @@ HEX = "0123456789abcdef"
 # (docs/INTEGRATION.md). The audio link stays /audio.html?code=.
 JOIN_PATH = "/visit.html?code="
 JOIN_FORMAT = "&format="
+# What the guide says out loud ("open <address><JOIN_ENTRY> and type the
+# code"): the page that asks for a code. "" once /join/ is merged.
+JOIN_ENTRY = "/visit.html"
 
 # The public address is a host name (and port) only, so a link or the QR
 # code can never carry anything else.
@@ -80,6 +84,11 @@ class LivePage(App):
     session = State({})        # that row's data
     position = State(1)
     current_title = State("")
+    next_title = State("")     # the stop after this one, "" at the last
+    joined_count = State(0)    # phones following the live session
+    visitor_lines = State([])  # "2 on Sign video", ... for the Visitors card
+    visitors_note = State("")  # why the count could not be read
+    counting = State(False)
     replies = State([])        # [{label, at}], newest first
     loading = State(True)
     needs_setup = State(False)
@@ -107,6 +116,7 @@ class LivePage(App):
         on_table_change(self.changed)      # register BEFORE the first await
         set_interval(self.collect, COLLECT_EVERY)
         set_interval(self.keep_signed_in, SIGN_IN_EVERY)
+        set_interval(self.count_visitors, VISITORS_EVERY)
         self.address_draft = self.public_address
         self.address_public = self.is_public(self.public_address)
         await self.load()
@@ -204,6 +214,14 @@ class LivePage(App):
                               if self.position >= 1
                               and self.position <= len(self.titles)
                               else "")
+        self.next_title = (self.titles[self.position]
+                           if self.position >= 1
+                           and self.position < len(self.titles)
+                           else "")
+        if self.session_id == 0:
+            self.joined_count = 0
+            self.visitor_lines = []
+            self.visitors_note = ""
 
     async def load_replies(self):
         if self.session_id == 0:
@@ -226,6 +244,9 @@ class LivePage(App):
         self.replies = [next(({
             "label": labels.get(r["data"].get("card_id", ""),
                                 r["data"].get("text", "")),
+            # The two that need the guide to act now are highlighted.
+            "urgent": (r["data"].get("card_id", "") == "help"
+                       or r["data"].get("card_id", "") == "help-moving"),
             "at": dates.format(dates.to_epoch(r["created_at"][:19], "UTC"),
                                "time"),
         } for r in mine if r["id"] == i), None) for i in ids]
@@ -603,6 +624,60 @@ class LivePage(App):
         else:
             return f"Replies are not arriving: {e.message}"
 
+    # ---- visitors: phones connected, by format ----------------------------
+
+    async def count_visitors(self):
+        """GET /studio/sessions/:ref/state every few seconds while a tour is
+        live: how many phones follow it, and in which format. Quiet: a
+        problem is a note in the Visitors card."""
+        if (self.counting or self.session_id == 0 or self.token == ""
+                or self.signing_in):
+            return
+        ref = self.safe_ref(self.session.get("ref", ""))
+        if ref == "":
+            return
+        self.counting = True
+        try:
+            got = await http.get(
+                f"{store.cloud_api}/studio/sessions/{ref}/state",
+                auth=self.token)
+            joined = got.get("joined", {})
+            if joined is None:
+                joined = {}
+            count = joined.get("count", 0)
+            formats = joined.get("formats", {})
+            if formats is None:
+                formats = {}
+            names = {"sign": "Sign video", "audio": "Audio",
+                     "picture": "Picture guide", "captions": "Large captions",
+                     "text": "Text"}
+            lines = []
+            named = 0
+            for key in ["sign", "audio", "captions", "text", "picture"]:
+                n = formats.get(key, 0)
+                if n > 0:
+                    lines.append(f"{n} on {names[key]}")
+                    named = named + n
+            if count - named > 0:
+                lines.append(f"{count - named} choosing a format")
+            self.joined_count = count
+            self.visitor_lines = lines
+            self.visitors_note = ""
+        except Exception as e:
+            if e.status == 401:
+                self.signed_out()
+            if e.status == 0:
+                self.visitors_note = ("Phones cannot be counted: the VisitX "
+                                      f"cloud is unreachable at "
+                                      f"{store.cloud_api}.")
+            elif e.status == 404:
+                self.visitors_note = ("Phones cannot be counted: the cloud "
+                                      "does not know this session. Use Send "
+                                      "again.")
+            else:
+                self.visitors_note = f"Phones cannot be counted: {e.message}"
+        self.counting = False
+
     async def resend(self):
         """Send the live session's current stop again. When the cloud does
         not know the session yet (its start never arrived), start it there
@@ -621,16 +696,18 @@ class LivePage(App):
         self.resending = False
 
     # ---- view -------------------------------------------------------------
+    # Top to bottom: Tour, Invite visitors, Guide the tour, Visitors,
+    # Replies, End tour. The last five show once the tour is live.
 
     def build(self):
         return Padding(
             Column(
                 PageHeader("Live tour",
-                           "Pick a tour, start it, move it on, and read "
-                           "visitors' replies.",
-                           Select(options=self.tour_options, value=self.code,
-                                  on_change=self.pick_tour, label="Tour",
-                                  visible=len(self.tour_options) > 0)),
+                           "Start a tour, invite visitors, and guide them "
+                           "stop by stop.",
+                           Button("Open the visitor view", variant="link-gray",
+                                  icon="external-link",
+                                  on_click=self.open_visit)),
                 Row(
                     Expanded(Text(self.sign_in_note, tone="danger")),
                     self.sign_in_retry_button(),
@@ -643,7 +720,6 @@ class LivePage(App):
                      visible=self.cloud_note != "" and self.session_id == 0
                      and not self.loading),
                 self.body(),
-                self.share_card(),
                 Modal(self.end_dialog(), open=self.confirming_end,
                       on_close=self.keep_going, title="End the tour?"),
                 gap=24,
@@ -767,56 +843,21 @@ class LivePage(App):
             gap=16, align="center",
         )
 
-    def share_card(self):
-        return Container(
-            Column(
-                Text("Share links", variant="heading"),
-                Text("Send these in WhatsApp or write them to NFC tags. Each "
-                     "opens VisitX in one format; for blind visitors use the "
-                     "Audio link.", variant="muted"),
-                Button("Open the visitor view in Workpeg",
-                       variant="link-gray", icon="external-link",
-                       on_click=self.open_visit),
-                Row(
-                    Expanded(self.address_field()),
-                    Button("Save address", variant="outline-gray",
-                           icon="device-floppy", on_click=self.save_address),
-                    gap=16, align="end",
-                ),
-                Row(
-                    Icon("alert-triangle"),
-                    Expanded(Text("Phones can't open localhost. Paste your "
-                                  "public address (for example your ngrok "
-                                  "https address) here.", tone="warning")),
-                    gap=8, align="start",
-                    visible=not self.address_public,
-                ),
-                self.share_row("Join link (visitor chooses)", ""),
-                self.share_row("Sign video", "sign"),
-                self.share_row("Audio", "audio"),
-                self.share_row("Large captions", "captions"),
-                self.share_row("Text", "text"),
-                Text("Until a public address is saved, these links work "
-                     "only on this computer.", variant="caption",
-                     visible=not self.address_public),
-                Row(
-                    Image(f"{store.cloud_api}/qr.png?url="
-                          f"{self.public_address}{JOIN_PATH}{self.code}",
-                          alt=f"QR code for the join link of {self.code}",
-                          width=160, height=160, fit="contain", lazy=False),
-                    Expanded(Text("QR code for the plain join link. Print it "
-                                  "or show it on a screen. It needs the "
-                                  "VisitX cloud running to appear.",
-                                  variant="muted")),
-                    gap=16, align="center",
-                    visible=self.address_public,
-                ),
-                gap=16,
-            ),
-            variant="card", padding=24,
-            visible=not self.loading and self.error == ""
-            and not self.needs_setup and not self.no_tour,
-        )
+    def plain(self, link):
+        """A link as a person reads it aloud: without https://."""
+        if link[:8] == "https://":
+            return link[8:]
+        return link
+
+    def visitors_headline(self):
+        if self.joined_count == 1:
+            return "1 phone connected"
+        return f"{self.joined_count} phones connected"
+
+    def tour_picker(self):
+        return Select(options=self.tour_options, value=self.code,
+                      on_change=self.pick_tour, label="Tour",
+                      visible=len(self.tour_options) > 0)
 
     def body(self):
         if self.loading:
@@ -835,77 +876,225 @@ class LivePage(App):
                 Button("Go to Setup", on_click=self.open_setup),
             )
         elif self.no_tour or len(self.titles) == 0:
-            return EmptyState(
-                "map-2", "This tour is not loaded",
-                "Load the demo tours (DEMO1, HACK1) on the Setup page.",
-                Button("Go to Setup", on_click=self.open_setup),
-            )
-        elif self.session_id == 0:
-            return EmptyState(
-                "broadcast", f"{self.tour_title} is not live",
-                f"Start it, then visitors join with the code {self.code}.",
-                self.start_button(),
-            )
-        else:
             return Column(
-                Container(
-                    Column(
-                        Text("Join code", variant="label"),
-                        Text(self.code, variant="display"),
-                        Text("Visitors open VisitX and type this code.",
-                             variant="muted"),
-                        gap=8, align="center",
-                    ),
-                    variant="card", padding=24,
-                ),
-                Container(
-                    Column(
-                        # role="status": a screen reader hears each new stop.
-                        StatusBanner(
-                            Text(f"Stop {self.position} of "
-                                 f"{len(self.titles)}"),
-                            tone="brand", role="status",
-                        ),
-                        Text(self.current_title, variant="display"),
-                        Row(
-                            self.back_button(),
-                            Expanded(self.next_button()),
-                            gap=16, align="center",
-                        ),
-                        Row(
-                            Expanded(Text(self.cloud_note, tone="danger")),
-                            self.resend_button(),
-                            gap=16, align="center",
-                            visible=self.cloud_note != "",
-                        ),
-                        gap=16,
-                    ),
-                    variant="card", padding=24,
-                ),
-                Container(
-                    Column(
-                        Text("Replies", variant="heading"),
-                        Text("No replies yet. Visitors' reply cards appear "
-                             "here, newest first.", variant="muted",
-                             visible=len(self.replies) == 0),
-                        Text(self.collect_note, tone="warning",
-                             visible=self.collect_note != ""),
-                        *[Row(
-                            Expanded(Text(r["label"], variant="title")),
-                            Text(r["at"], variant="caption"),
-                            gap=16, align="center",
-                        ) for r in self.replies],
-                        gap=16,
-                    ),
-                    variant="card", padding=24,
-                ),
-                Row(
-                    Spacer(),
-                    Button("End tour", variant="ghost-gray",
-                           icon="player-stop", on_click=self.ask_end),
+                self.tour_picker(),
+                EmptyState(
+                    "map-2", "This tour is not loaded",
+                    "Load the demo tours (DEMO1, HACK1) on the Setup page.",
+                    Button("Go to Setup", on_click=self.open_setup),
                 ),
                 gap=24,
             )
+        else:
+            return Column(
+                self.tour_section(),
+                self.invite_section(),
+                self.guide_section(),
+                self.visitors_section(),
+                self.replies_section(),
+                self.end_section(),
+                gap=24,
+            )
+
+    # 1. Tour: pick it, start it.
+    def tour_section(self):
+        return Container(
+            Column(
+                Text("Tour", variant="title", heading=2),
+                self.tour_picker(),
+                Text(f"{self.tour_title}: {len(self.titles)} stops. Visitors "
+                     f"join with the code {self.code}.", variant="muted"),
+                Row(self.start_button(), visible=self.session_id == 0),
+                Row(
+                    Icon("circle-check"),
+                    Text(f"{self.tour_title} is live.", variant="heading",
+                         tone="success"),
+                    gap=8, align="center",
+                    visible=self.session_id != 0,
+                ),
+                gap=16,
+            ),
+            variant="card", padding=24,
+        )
+
+    # 2. Invite visitors: QR, short link, the code to say out loud.
+    def invite_section(self):
+        return Container(
+            Column(
+                Text("Invite visitors", variant="title", heading=2),
+                Column(
+                    Image(f"{store.cloud_api}/qr.png?url="
+                          f"{self.public_address}{JOIN_PATH}{self.code}",
+                          alt=f"QR code to join {self.tour_title} with the "
+                              f"code {self.code}",
+                          width=280, height=280, fit="contain", lazy=False),
+                    Text(self.plain(self.join_link("")), variant="heading"),
+                    gap=8, align="center",
+                    visible=self.address_public,
+                ),
+                Row(
+                    Icon("alert-triangle"),
+                    Expanded(Text("Phones can't open localhost. Paste your "
+                                  "public address (for example your ngrok "
+                                  "https address) here.", variant="heading",
+                                  tone="warning")),
+                    gap=8, align="start",
+                    visible=not self.address_public,
+                ),
+                # The field itself, here while it is needed; it is also
+                # under More ways to join for changing it later.
+                Row(
+                    Expanded(self.address_field()),
+                    Button("Save address", variant="outline-gray",
+                           icon="device-floppy", on_click=self.save_address),
+                    gap=16, align="end",
+                    visible=not self.address_public,
+                ),
+                Column(
+                    Text("Join code", variant="label"),
+                    Text(self.code, variant="display"),
+                    Text(f"Say: open {self.plain(self.link_base())}"
+                         f"{JOIN_ENTRY} and type {self.code}",
+                         variant="heading", visible=self.address_public),
+                    gap=8, align="center",
+                ),
+                Accordion(
+                    AccordionItem("More ways to join", self.more_ways(),
+                                  icon="link"),
+                ),
+                gap=24,
+            ),
+            variant="card", padding=24,
+            visible=self.session_id != 0,
+        )
+
+    def more_ways(self):
+        return Column(
+            Row(
+                Expanded(self.address_field()),
+                Button("Save address", variant="outline-gray",
+                       icon="device-floppy", on_click=self.save_address),
+                gap=16, align="end",
+            ),
+            Text("Send these in WhatsApp or write them to NFC tags. Each "
+                 "opens VisitX in one format; for blind visitors use the "
+                 "Audio link.", variant="muted"),
+            self.share_row("Join link (visitor chooses)", ""),
+            self.share_row("Sign video", "sign"),
+            self.share_row("Audio", "audio"),
+            self.share_row("Large captions", "captions"),
+            self.share_row("Text", "text"),
+            Text("Until a public address is saved, these links work only on "
+                 "this computer.", variant="caption",
+                 visible=not self.address_public),
+            gap=16,
+        )
+
+    # 3. Guide the tour: where you are, what is next, Back and Next.
+    def guide_section(self):
+        return Container(
+            Column(
+                Text("Guide the tour", variant="title", heading=2),
+                # role="status": a screen reader hears each new stop.
+                StatusBanner(
+                    Text(f"Stop {self.position} of {len(self.titles)}"),
+                    tone="brand", role="status",
+                ),
+                Text(self.current_title, variant="display"),
+                Text(f"Next: {self.next_title}", variant="muted",
+                     visible=self.next_title != ""),
+                Text("Last stop", variant="muted",
+                     visible=self.next_title == ""),
+                Row(
+                    self.back_button(),
+                    Expanded(self.next_button()),
+                    gap=16, align="center",
+                ),
+                Row(
+                    Icon("circle-check"),
+                    Text("Visitors' phones are following.", variant="heading",
+                         tone="success"),
+                    gap=8, align="center",
+                    visible=self.cloud_note == "",
+                ),
+                Row(
+                    Icon("alert-triangle"),
+                    Expanded(Text("Phones didn't get this stop.",
+                                  variant="heading", tone="danger")),
+                    self.resend_button(),
+                    gap=16, align="center",
+                    visible=self.cloud_note != "",
+                ),
+                Text(self.cloud_note, variant="caption",
+                     visible=self.cloud_note != ""),
+                gap=16,
+            ),
+            variant="card", padding=24,
+            visible=self.session_id != 0,
+        )
+
+    # 4. Visitors: phones connected, by format.
+    def visitors_section(self):
+        return Container(
+            Column(
+                Text("Visitors", variant="title", heading=2),
+                Row(
+                    Icon("users"),
+                    Text(self.visitors_headline(), variant="heading"),
+                    gap=8, align="center",
+                ),
+                *[Text(line, variant="heading") for line in self.visitor_lines],
+                Text("Phones appear here when visitors open a join link.",
+                     variant="muted", visible=self.joined_count == 0),
+                Text(self.visitors_note, tone="warning",
+                     visible=self.visitors_note != ""),
+                gap=8,
+            ),
+            variant="card", padding=24,
+            visible=self.session_id != 0,
+        )
+
+    # 5. Replies: newest first; I need help and I need help moving stand out.
+    def replies_section(self):
+        return Container(
+            Column(
+                Text("Replies", variant="title", heading=2),
+                Text("No replies yet. Visitors' reply cards appear here, "
+                     "newest first.", variant="muted",
+                     visible=len(self.replies) == 0),
+                Text(self.collect_note, tone="warning",
+                     visible=self.collect_note != ""),
+                *[Column(
+                    Row(
+                        Icon("urgent"),
+                        Text(r["at"], variant="heading", tone="danger"),
+                        Expanded(Text(r["label"], variant="title",
+                                      tone="danger")),
+                        gap=16, align="center",
+                        visible=r["urgent"],
+                    ),
+                    Row(
+                        Text(r["at"], variant="heading"),
+                        Expanded(Text(r["label"], variant="title")),
+                        gap=16, align="center",
+                        visible=not r["urgent"],
+                    ),
+                    gap=0,
+                ) for r in self.replies],
+                gap=16,
+            ),
+            variant="card", padding=24,
+            visible=self.session_id != 0,
+        )
+
+    # 6. End tour, with a confirmation.
+    def end_section(self):
+        return Row(
+            Spacer(),
+            Button("End tour", variant="outline-gray", error=True, size="lg",
+                   icon="player-stop", on_click=self.ask_end),
+            visible=self.session_id != 0,
+        )
 
     def resend_button(self):
         if self.resending:
@@ -917,9 +1106,9 @@ class LivePage(App):
 
     def start_button(self):
         if self.starting:
-            return Button("Starting...", disabled=True)
+            return Button("Starting...", size="lg", disabled=True)
         else:
-            return Button("Start tour", icon="player-play",
+            return Button("Start tour", size="lg", icon="player-play",
                           on_click=self.start)
 
     def next_button(self):
@@ -934,11 +1123,11 @@ class LivePage(App):
 
     def back_button(self):
         if self.moving or self.position <= 1:
-            return Button("Back", variant="outline-gray", icon="arrow-left",
-                          disabled=True)
+            return Button("Back", variant="outline-gray", size="lg",
+                          icon="arrow-left", disabled=True)
         else:
-            return Button("Back", variant="outline-gray", icon="arrow-left",
-                          on_click=self.previous_stop)
+            return Button("Back", variant="outline-gray", size="lg",
+                          icon="arrow-left", on_click=self.previous_stop)
 
     def end_dialog(self):
         return Column(
