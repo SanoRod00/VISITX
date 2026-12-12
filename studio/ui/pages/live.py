@@ -46,15 +46,15 @@ VISITORS_EVERY = 5000      # ms between counts of connected phones
 # characters are sent.
 REF_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 HEX = "0123456789abcdef"
-# Where the join link and the QR code open. For now the fallback visitor
-# page; when Teta's /join/<code> screens are merged, switch to
-#   JOIN_PATH = "/join/"   and   JOIN_FORMAT = "?format="
-# (docs/INTEGRATION.md). The audio link stays /audio.html?code=.
-JOIN_PATH = "/visit.html?code="
-JOIN_FORMAT = "&format="
+# Where the join link and the QR code open: Teta's app (docs/INTEGRATION.md).
+# The cloud sends /join/<CODE>[?format=] on to /?code=<CODE>, where her join
+# screen joins at once. The audio link stays /audio.html?code=, and the old
+# /visit.html?code= page still works.
+JOIN_PATH = "/join/"
+JOIN_FORMAT = "?format="
 # What the guide says out loud ("open <address><JOIN_ENTRY> and type the
-# code"): the page that asks for a code. "" once /join/ is merged.
-JOIN_ENTRY = "/visit.html"
+# code"): the page that asks for a code, the app's home.
+JOIN_ENTRY = ""
 
 # The public address is a host name (and port) only, so a link or the QR
 # code can never carry anything else.

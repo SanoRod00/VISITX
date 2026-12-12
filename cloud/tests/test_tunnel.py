@@ -50,7 +50,7 @@ def test_tunnel_listener(ports):
 
     # The visit site, the API and /media, on the tunnel's host.
     for path in ("/join/DEMO1", "/join/DEMO1?format=audio", "/audio.html?code=DEMO1"):
-        got = httpx.get(f"{tunnel}{path}", headers=TUNNEL)
+        got = httpx.get(f"{tunnel}{path}", headers=TUNNEL, follow_redirects=True)  # /join/ goes to /?code=
         assert got.status_code == 200 and "VisitX" in got.text, path
     public = httpx.get(f"{tunnel}/api/v1/tours/DEMO1", headers=TUNNEL).json()
     sign = next(s for s in public["stops"] if s["ref"] == "museum-highlights-3")["media"]["sign"]

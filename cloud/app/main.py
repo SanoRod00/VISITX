@@ -607,6 +607,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     mimetypes.add_type("text/javascript", ".js")        # Windows may say text/plain
     mimetypes.add_type("application/manifest+json", ".webmanifest")
 
+    @application.get("/join/{code}", include_in_schema=False)
+    async def join_link(code: str, format: str = "") -> Response:
+        """The Studio's share links and QR codes open /join/<CODE>[?format=].
+        Teta's app joins from /?code=<CODE> (its JoinScreen reads it and
+        joins at once), so the cloud sends the phone there, format kept."""
+        if not re.fullmatch(r"[A-Za-z0-9]{4,12}", code):
+            return await visit_site(f"join/{code}")
+        target = f"/?code={code.upper()}"
+        if format in FORMATS:
+            target += f"&format={format}"
+        return Response(status_code=302, headers={"Location": target, "Cache-Control": "no-cache"})
+
     @application.get("/{path:path}", include_in_schema=False)
     async def visit_site(path: str) -> Response:
         if path == "api" or path.startswith("api/") or path.startswith("media/"):

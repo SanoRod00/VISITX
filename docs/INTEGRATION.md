@@ -85,6 +85,10 @@ JOIN_ENTRY = ""             # was "/visit.html": the page that asks for a code
 
 The QR code and the share links follow them. The audio link stays `/audio.html?code=`.
 
+Done on 2026-12-11. Your router has no `/join/:code` route, so the cloud answers
+`/join/<CODE>[?format=]` with a redirect to `/?code=<CODE>[&format=]`, which your JoinScreen
+joins straight away. If you add a `/join/:code` route later, tell Sano so the redirect can go.
+
 ## Shared files: tell Sano before changing them
 
 Both branches created these files independently, so each one conflicts on merge.
