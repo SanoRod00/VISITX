@@ -1,0 +1,51 @@
+{
+  "tour": {
+    "id": "t-new",
+    "title": "New gorilla briefing",
+    "venue": "Volcanoes demo",
+    "signLanguage": "asl",
+    "joinCode": "GOR2"
+  },
+  "stops": [
+    {
+      "id": "n1",
+      "position": 1,
+      "title": "Welcome and today’s plan",
+      "text": "Welcome to Volcanoes National Park. Today we walk for about one hour to reach a gorilla family. We spend one hour with them, then walk back together.",
+      "simpleText": "We walk to the gorillas. We stay one hour. Then we walk back.",
+      "markerId": 1,
+      "status": "draft",
+      "media": {}
+    },
+    {
+      "id": "n2",
+      "position": 2,
+      "title": "Stay 7 metres away",
+      "text": "Always stay at least seven metres from the gorillas. If a gorilla comes closer, slowly step back. Never touch them.",
+      "simpleText": "Stay far from the gorillas. Seven metres.",
+      "markerId": 2,
+      "status": "draft",
+      "media": {}
+    },
+    {
+      "id": "n3",
+      "position": 3,
+      "title": "How to behave near the gorillas",
+      "text": "Speak quietly and move slowly. Do not point or stare into their eyes. If a gorilla charges, crouch down, look away and stay still. The ranger will guide you.",
+      "simpleText": "Be quiet. Move slowly. If a gorilla runs at you, crouch and stay still.",
+      "markerId": 3,
+      "status": "draft",
+      "media": {}
+    },
+    {
+      "id": "n4",
+      "position": 4,
+      "title": "Photos, noise and health",
+      "text": "Photos are allowed without flash. Keep your phone on silent. If you feel sick or have a cold, tell the ranger now, because gorillas can catch human illnesses.",
+      "simpleText": "Photos are OK. No flash. Phone on silent. Tell the ranger if you feel sick.",
+      "markerId": 4,
+      "status": "draft",
+      "media": {}
+    }
+  ]
+}
