@@ -8,6 +8,8 @@
 import { useEffect, useRef, useState } from "react";
 import { followTour, sendReply, type LinkStatus, type Snapshot } from "../engine/index.ts";
 import { forVisitors } from "../audio/script.ts";
+import { useJourney } from "./journey.ts";
+import { JourneyNav, Progress, TourSummary } from "./Progress.tsx";
 
 export type Format = "sign" | "captions" | "text";
 
@@ -68,24 +70,31 @@ export function VisitorView({ joinCode, initialFormat = null, api }: VisitorView
     return () => following.leave();
   }, [joinCode, api, format]);
 
-  const stop = snapshot?.stop ?? null;
-  const position = snapshot?.position ?? null;
-  const total = snapshot?.tour?.stops.length ?? 0;
-  const ended = snapshot?.ended ?? false;
-  const stopKey = stop && position ? `${position}|${stop.ref}` : "";
+  const journey = useJourney(snapshot);
+  const stop = journey.shownStop;
+  const position = journey.shownPosition;
+  const total = journey.total;
+  const ended = journey.mode === "ended";
 
-  // Each new stop is announced once: the region is always in the page, is
-  // emptied, then filled a moment later.
+  // Each stop shown is announced once: the region is always in the page, is
+  // emptied, then filled a moment later. A stop the visitor looks up says
+  // so, and so does the guide's next cue, which brings them back.
   useEffect(() => {
-    if (!stopKey || !stop) return;
-    const text = `Stop ${position} of ${total}: ${stop.title}`;
+    if (!stop || position === null) return;
+    const where =
+      journey.mode === "self"
+        ? ""
+        : journey.lookingAround
+          ? " You are reading ahead or back; the guide is elsewhere."
+          : " Live.";
+    const text = `Stop ${position} of ${total}: ${stop.title}.${where}`;
     setAnnounce("");
     const timer = setTimeout(() => setAnnounce(text), 150);
     return () => clearTimeout(timer);
-  }, [stopKey]);
+  }, [journey.shownKey]);
 
   useEffect(() => {
-    if (ended) setAnnounce("The tour has ended.");
+    if (ended) setAnnounce("Tour finished. Thank you for visiting.");
   }, [ended]);
 
   function choose(id: Format | "audio") {
@@ -123,10 +132,9 @@ export function VisitorView({ joinCode, initialFormat = null, api }: VisitorView
 
   const title = snapshot?.tour?.tour.title ?? "VisitX";
   let situation = "";
-  if (snapshot?.error) situation = snapshot.error;
-  else if (ended) situation = "The tour has ended. Thank you for visiting.";
-  else if (!snapshot?.tour) situation = "Loading the tour…";
-  else if (!stop) situation = "Waiting for the guide to start. This page moves on by itself.";
+  if (journey.mode === "error") situation = snapshot?.error ?? "The tour could not be loaded.";
+  else if (journey.mode === "loading") situation = "Loading the tour…";
+  else if (journey.mode === "waiting") situation = "Waiting for your guide to start";
 
   const text = stop ? forVisitors(stop.text) : "";
   const simple = stop ? forVisitors(stop.simpleText) || text : "";
@@ -159,9 +167,38 @@ export function VisitorView({ joinCode, initialFormat = null, api }: VisitorView
         </section>
       ) : (
         <section aria-labelledby="vx-visit-stop">
-          <h2 id="vx-visit-stop">
-            {stop && position ? `Stop ${position} of ${total}: ${stop.title}` : situation}
-          </h2>
+          {ended ? (
+            <TourSummary journey={journey} />
+          ) : (
+            <>
+              <Progress journey={journey} />
+              {journey.mode === "live" && journey.livePosition === 1 && !journey.lookingAround && (
+                <p>Your guide moves the tour. Your phone follows.</p>
+              )}
+              {journey.mode === "self" && (
+                <p>No guide is leading this tour right now. Move through the stops yourself.</p>
+              )}
+              <h2 id="vx-visit-stop">
+                {stop && position ? `Stop ${position} of ${total}: ${stop.title}` : situation}
+              </h2>
+              {journey.mode === "waiting" && (
+                <>
+                  <p>
+                    {title}. Keep this page open: it moves to the first stop when your guide starts.
+                  </p>
+                  <p>No guide with you? You can visit the stops on your own.</p>
+                  <button type="button" onClick={journey.startSelfGuided}>
+                    Explore the stops yourself
+                  </button>
+                </>
+              )}
+              {journey.lookingAround && (
+                <p className="vx-visit-heads-up">
+                  You are reading stop {position}. Your guide is at stop {journey.livePosition}.
+                </p>
+              )}
+            </>
+          )}
           {stop && !ended && (
             <>
               {sensory && (
@@ -190,14 +227,15 @@ export function VisitorView({ joinCode, initialFormat = null, api }: VisitorView
               )}
               {format === "captions" && <p className="vx-visit-large">{simple}</p>}
               {format === "text" && <p>{text}</p>}
-              {caption && (
+              {caption && journey.mode === "live" && (
                 <p className="vx-visit-caption">
                   <strong>Guide:</strong> {caption}
                 </p>
               )}
+              <JourneyNav journey={journey} />
             </>
           )}
-          {stop && (ended || snapshot?.error) && <p>{situation}</p>}
+          {stop && snapshot?.error && <p>{snapshot.error}</p>}
           <button type="button" className="vx-visit-change" onClick={changeFormat}>
             Change format
           </button>

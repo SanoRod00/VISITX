@@ -14,6 +14,8 @@ import { Keepalive } from "./keepalive.ts";
 import { stopScript, type StopScript } from "./script.ts";
 import { MAX_RATE, MIN_RATE, Speaker, speechSupported, type SpeakerState } from "./speech.ts";
 import { readSetting, writeSetting } from "./storage.ts";
+import { useJourney } from "../visitor/journey.ts";
+import { JourneyNav, Progress, TourSummary } from "../visitor/Progress.tsx";
 import "./audio.css";
 
 export type Reader = "visitx" | "screenreader";
@@ -70,6 +72,7 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
   const cueRef = useRef(0); // bumps on every cue: a stale cue never speaks
   const lastCueKey = useRef("");
   const lastStatus = useRef<LinkStatus | "loading">("loading");
+  const navigated = useRef(false); // the visitor moved to another stop
   const headingRef = useRef<HTMLHeadingElement>(null);
   const moreRef = useRef<HTMLParagraphElement>(null);
   readerRef.current = reader;
@@ -98,12 +101,20 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
     keepalive.current?.stop();
   }, []);
 
-  const stop = snapshot?.stop ?? null;
-  const position = snapshot?.position ?? null;
-  const total = snapshot?.tour?.stops.length ?? 0;
+  const journey = useJourney(snapshot);
+  const total = journey.total;
+  // The stop on screen (live, looked up, or self-guided) ...
+  const stop = journey.shownStop;
+  const position = journey.shownPosition;
   const script = stop && position ? stopScript(stop, position, total) : null;
   scriptRef.current = script;
-  const cueKey = script ? `${position}|${stop?.ref}` : "";
+  // ... and the guide's stop, which a cue announces.
+  const liveStop = journey.mode === "live" ? snapshot?.stop ?? null : null;
+  const livePosition = journey.livePosition;
+  const liveScript = liveStop && livePosition ? stopScript(liveStop, livePosition, total) : null;
+  const liveScriptRef = useRef<StopScript | null>(null);
+  liveScriptRef.current = liveScript;
+  const cueKey = liveScript ? `${livePosition}|${liveStop?.ref}` : "";
 
   /** The new-stop sequence: earcon, one vibration, then the words. */
   const playCue = useCallback(async (words: StopScript) => {
@@ -126,21 +137,35 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
     setLiveText("");
     const timer = setTimeout(() => setLiveText(text), 150);
     return () => clearTimeout(timer);
-  }, [cueKey, reader]);
+  }, [journey.shownKey, reader]);
 
+  // A cue from the guide: earcon, vibration, the live stop's words. (The
+  // journey has already brought a visitor who was looking around back.)
   useEffect(() => {
     if (!cueKey || cueKey === lastCueKey.current) return;
     lastCueKey.current = cueKey;
-    if (startedRef.current && scriptRef.current) void playCue(scriptRef.current);
+    navigated.current = false;
+    if (startedRef.current && liveScriptRef.current) void playCue(liveScriptRef.current);
   }, [cueKey, playCue]);
 
+  // A stop the visitor moved to themselves: its words, without the cue sound.
+  useEffect(() => {
+    if (!navigated.current) return;
+    navigated.current = false;
+    const words = scriptRef.current;
+    if (!words || !startedRef.current) return;
+    cueRef.current++; // a pending cue never speaks over it
+    setShowMore(false);
+    if (readerRef.current === "visitx") speaker.current!.speak(words.parts);
+  }, [journey.shownKey]);
+
   // The end of the tour, said once.
-  const ended = snapshot?.ended ?? false;
+  const ended = journey.mode === "ended";
   useEffect(() => {
     if (!ended) return;
-    setLiveText("The tour has ended.");
+    setLiveText("Tour finished. Thank you for visiting.");
     if (startedRef.current && readerRef.current === "visitx") {
-      speaker.current!.speak(["The tour has ended. Thank you for listening."]);
+      speaker.current!.speak(["Tour finished. Thank you for visiting."]);
     }
   }, [ended]);
 
@@ -197,6 +222,10 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
     }
   }
 
+  function moved() {
+    navigated.current = true;
+  }
+
   function changeRate(step: number) {
     const next = Math.min(MAX_RATE, Math.max(MIN_RATE, Math.round((rate + step) * 10) / 10));
     setRate(next);
@@ -243,9 +272,8 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
   // ---- view -------------------------------------------------------------
   const title = snapshot?.tour?.tour.title ?? "VisitX audio guide";
   let situation = "Loading the tour…";
-  if (snapshot?.error) situation = snapshot.error;
-  else if (ended) situation = "The tour has ended.";
-  else if (snapshot?.tour && !stop) situation = "Waiting for the guide to start.";
+  if (journey.mode === "error") situation = snapshot?.error ?? "The tour could not be loaded.";
+  else if (journey.mode === "waiting") situation = "Waiting for your guide to start";
 
   return (
     <main className="vx-audio" lang={lang}>
@@ -265,10 +293,42 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
         </p>
       )}
 
+      {ended ? (
+        <TourSummary journey={journey} />
+      ) : (
       <section aria-labelledby="vx-audio-stop">
+        <Progress journey={journey} />
+        {journey.mode === "live" && journey.livePosition === 1 && !journey.lookingAround && (
+          <p>Your guide moves the tour. Your phone follows.</p>
+        )}
+        {journey.mode === "self" && (
+          <p>No guide is leading this tour right now. Move through the stops yourself.</p>
+        )}
         <h2 id="vx-audio-stop">
           {script ? `Stop ${position} of ${total}: ${stop?.title}` : situation}
         </h2>
+        {journey.mode === "waiting" && (
+          <>
+            <p>{title}. Keep this page open: it moves to the first stop when your guide starts.</p>
+            <p>No guide with you? You can visit the stops on your own.</p>
+            <button
+              type="button"
+              onClick={() => {
+                moved();
+                journey.startSelfGuided();
+              }}
+            >
+              Explore the stops yourself
+            </button>
+          </>
+        )}
+        {journey.lookingAround && (
+          <p>
+            <strong>
+              You are reading stop {position}. Your guide is at stop {journey.livePosition}.
+            </strong>
+          </p>
+        )}
         {script && (
           <>
             {script.description && <p>{script.description}</p>}
@@ -279,7 +339,9 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
             )}
           </>
         )}
+        <JourneyNav journey={journey} onMove={moved} />
       </section>
+      )}
 
       {started && (
         <section aria-label="Listening controls" className="vx-audio-controls">
