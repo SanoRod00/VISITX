@@ -80,3 +80,15 @@
     scroll-behavior: auto !important;
   }
 }
+.vx-audio-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 0.125rem solid var(--vx-line);
+  border-radius: 0.5rem;
+  background: var(--vx-bg);
+  color: var(--vx-fg);
+  font: inherit;
+  text-transform: uppercase;
+}

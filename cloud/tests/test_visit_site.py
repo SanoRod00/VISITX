@@ -16,6 +16,7 @@ def site_settings(tmp_path):
     (dist / "index.html").write_text("<!doctype html><title>VisitX</title>")
     (dist / "assets" / "app-1234.js").write_text("console.log(1)")
     (dist / "sw.js").write_text("// worker")
+    (dist / "audio.html").write_text("<!doctype html><title>VisitX audio guide</title>")
     (tmp_path / "secret.txt").write_text("not the site")
     return dataclasses.replace(settings(tmp_path), visit_dist=dist)
 
@@ -32,6 +33,10 @@ def test_spa_fallback(tmp_path):
         assert asset.headers["content-type"].startswith("text/javascript")
         assert "immutable" in asset.headers["cache-control"]
         assert client.get("/sw.js").headers["cache-control"] == "no-cache"
+        # The audio guide's own page, not the SPA fallback.
+        audio = client.get("/audio.html?code=DEMO1")
+        assert audio.status_code == 200 and "audio guide" in audio.text
+        assert audio.headers["content-type"].startswith("text/html")
         assert client.get("/assets/missing.js").status_code == 404
         assert client.get("/../secret.txt").status_code in (200, 404)
         assert "not the site" not in client.get("/..%2Fsecret.txt").text

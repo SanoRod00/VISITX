@@ -338,7 +338,9 @@ text), shows `sensory_note` and `touch_note`, and its reply cards add a `visitx-
   `/` (`VISIT_DIST`, default `../visit/dist`). A path that is not a file there gets `index.html`
   (the SPA fallback, `no-cache`), except under `/api/` and `/media/`, which answer `404`
   problems; a missing file with an extension is a `404` too. `assets/*` is cached for a year,
-  everything else `no-cache`. Before `visit/dist` is built, `/` answers `404 visit-not-built`. So
+  everything else `no-cache`. Before `visit/dist` is built, `/` answers `404 visit-not-built`.
+  `/audio.html?code=<CODE>` is the audio guide's own page (`visit/src/audio`), a real file in
+  `visit/dist`, so neither the cloud's SPA fallback nor the service worker replaces it. So
   phones use one origin. It is reached through ngrok on a reserved static domain
   (`https://<NGROK_DOMAIN>`), because the sign-in redirect URI must match exactly.
 - Production: one server with Docker Compose and Caddy (TLS), `/api/*` to the cloud, the rest
