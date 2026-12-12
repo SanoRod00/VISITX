@@ -1,9 +1,13 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { VitePWA } from "vite-plugin-pwa";
+import { VitePWA } from "vite-plugin-pwa"; // [Sano] needs vite-plugin-pwa in package.json
 
+// MERGE NOTE (docs/INTEGRATION.md): Teta's branch has a minimal config
+// (react() only). Keep her plugins and add every block marked [Sano]: the
+// /api proxy, the extra pages audio.html and visit.html, and the service
+// worker. Nothing else here is Sano's.
 export default defineConfig({
-  // Development: the cloud runs on https://localhost:8787 (cloud/dev.ps1);
+  // [Sano] Development: the cloud runs on https://localhost:8787 (cloud/dev.ps1);
   // proxy it so the visit site keeps one origin, as it has in production
   // (docs/SPEC.md, Hosting). Node does not read the mkcert root, so the
   // proxy does not check the local certificate.
@@ -13,7 +17,7 @@ export default defineConfig({
       "/media": { target: "https://localhost:8787", secure: false },
     },
   },
-  // Three pages: the app (index.html), the audio guide on its own
+  // [Sano] Three pages: the app (index.html), the audio guide on its own
   // (audio.html?code=DEMO1, src/audio/page.tsx) and the fallback visitor
   // page (visit.html?code=DEMO1&format=sign, src/visitor/page.tsx).
   build: {
@@ -28,6 +32,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    // [Sano] The service worker (offline media, fresh pages on every build).
     VitePWA({
       registerType: "autoUpdate",
       manifest: {
