@@ -64,6 +64,8 @@ show yourself, use `forVisitors(text)` from `visit/src/audio/index.ts`.
   | `media.picture.steps` | `stop.pictureSteps` |
   | status `reconnecting` | `polling` / `waiting` |
   | `sendReply(...)` | `sendReply(code, { cardId })` |
+  | `data.visitInfo` (KnowBeforeScreen) | `tour.visitInfo` from `GET /tours/:code`, or `null` (docs/SPEC.md, Know before you go). The adapter passes it through. |
+  | (the visitor's format) | `joinSession(sessionId, handlers, { format })` on the adapter, so the guide's Live page counts phones by format. `state/tour.tsx` passes it. |
 
 - **Audio format:** render `<AudioGuide joinCode={code} />` in your Audio view, or send the visitor
   to `/audio.html?code=<code>`.
