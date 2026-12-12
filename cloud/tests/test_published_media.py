@@ -47,3 +47,18 @@ def test_external_url_unknown(tmp_path):
         got = client.get("/api/v1/studio/tours/museum-highlights/media",
                          headers=studio).json()["stops"]
         assert got["museum-highlights-3"]["sign"]["exists"] is None
+
+
+def test_media_file_says_whether_a_clip_exists_and_its_size(tmp_path):
+    config = settings(tmp_path)
+    (config.media_path / "abc.mp4").write_bytes(b"clip")
+    (tmp_path / "secret.txt").write_text("not media")
+    with TestClient(create_app(config)) as client:
+        studio = signed_in(client)
+        assert client.get("/api/v1/studio/media/abc.mp4").status_code == 401
+        assert client.get("/api/v1/studio/media/abc.mp4", headers=studio).json() == {
+            "name": "abc.mp4", "exists": True, "bytes": 4}
+        assert client.get("/api/v1/studio/media/none.mp4", headers=studio).json() == {
+            "name": "none.mp4", "exists": False, "bytes": 0}
+        for bad in ("..secret.txt", ".hidden", "a%20b.mp4", "%2E%2E%2Fsecret.txt"):
+            assert client.get(f"/api/v1/studio/media/{bad}", headers=studio).status_code in (404, 422)

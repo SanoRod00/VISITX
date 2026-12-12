@@ -16,17 +16,25 @@ cloud/media/<key>.mp4 (key: the Function's Signapse sign key); audio and
 picture stay the mock provider's rows. Pressing again updates the sign rows
 and skips the rest.
 
+All three "Make ... stops ready" buttons write a sign row only for a stop
+whose clip is in cloud/media under its sign cache key, with the clip's real
+bytes. The page asks the cloud (GET /studio/media/<key>.mp4, after the Live
+page's dev sign-in); when the cloud cannot answer, sign rows are left as
+they are and the note says why. A stop without a clip says "No sign video
+yet".
+
 A third button, "Load HACK1 tour", loads the second demo tour from
 docs/demo/hack-venue.json (the hackathon room, join code HACK1, sign
 language bsl), with its [PLACEHOLDERS] kept for editing on the Stops page.
-"Make HACK1 stops ready" writes its mock audio and picture rows and no sign
-row: there is no HACK1 clip, so its stops say "No sign video yet".
+"Make HACK1 stops ready" writes its mock audio and picture rows, and sign
+rows for any HACK1 clip in cloud/media.
 
 "Load GOR1 tour" loads the third demo tour from docs/demo/gorilla-trek.json
 (Teta's gorilla trek briefing, join code GOR1, sign language asl). "Make
 GOR1 stops ready" writes mock audio rows and, as each stop's picture, Teta's
 drawing at /media/gor1-picture-sN.svg (scripts/gor1_pictures.py copies them
-into cloud/media). No sign row: her sign clips are placeholders.
+into cloud/media), and sign rows for the clips make_demo_clips.py --tour
+saved. Her own sign-sN.mp4 files are placeholders and are never used.
 
 Each demo tour also gets "Know before you go" (the optional visit_info
 column on visitx-tours, JSON text) from visitInfo in its docs/demo file,
@@ -42,7 +50,8 @@ import json
 
 from workpeg.ui import (
     App, State, Padding, Column, Row, Container, Expanded, Text, Button, Tag,
-    codec, dates, on_table_change, set_title, store, toast, workpeg,
+    codec, dates, http, on_table_change, route, set_title, store, toast,
+    workpeg,
 )
 
 from components import ErrorState, LoadingState, PageHeader
@@ -149,8 +158,12 @@ class SetupPage(App):
     loading = State(True)
     error = State("")
     working = State(False)
+    business_id = State("")    # from the URL; checked to be a uuid
+    token = State("")          # VisitX cloud access token: page memory only
+    clip_note = State("")      # why sign clips could not be checked
 
     async def on_mount(self):
+        self.business_id = route.business_id  # capture BEFORE the first await
         store.page_title = "Data setup"
         set_title("Data setup")
         on_table_change(self.changed)      # register BEFORE the first await
@@ -1112,11 +1125,12 @@ class SetupPage(App):
         await self.make_ready(DEMO_TOUR_REF, True, False)
 
     async def make_hack_ready(self):
-        # No HACK1 sign clip exists (no Signapse credit): no sign rows.
-        await self.make_ready(HACK_TOUR_REF, False, False)
+        # Sign rows only for clips that exist in cloud/media.
+        await self.make_ready(HACK_TOUR_REF, True, False)
 
     async def make_gor_ready(self):
-        # Teta's sign-sN.mp4 files are placeholders: no sign rows. Her
+        # Sign rows only for clips made by make_demo_clips.py that exist in
+        # cloud/media; Teta's sign-sN.mp4 placeholders are never used. Her
         # drawings are the pictures (scripts/gor1_pictures.py).
         if self.working or self.readying or self.t_stops == "":
             return
@@ -1126,7 +1140,7 @@ class SetupPage(App):
             toast(f"Could not add the GOR1 sign texts: {e.message}",
                   kind="danger")
             return
-        await self.make_ready(GOR_TOUR_REF, False, True)
+        await self.make_ready(GOR_TOUR_REF, True, True)
 
     async def ensure_gor_sign_text(self):
         """GOR1 stops loaded before they had a sign_text get it (the key
@@ -1157,7 +1171,9 @@ class SetupPage(App):
         ready. Safe to press twice: a media row whose ref exists only has
         its url brought in line with media_base(), and a stop that is
         ready is written ready again. with_sign: point sign at the real
-        clip in cloud/media (DEMO1 only). drawings: the picture is the
+        clip in cloud/media, for each stop whose clip the cloud says exists
+        (GET /studio/media/<key>.mp4), with its real bytes; a stop without
+        a clip gets no sign row. drawings: the picture is the
         stop's drawing, /media/gor1-picture-sN.svg (GOR1 only), not the
         mock steps file."""
         if self.working or self.readying:
@@ -1183,6 +1199,11 @@ class SetupPage(App):
             stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
             mine = [s for s in stops
                     if s["data"].get("tour_id", "") == tour_ref]
+            clips = {}
+            self.clip_note = ""
+            if with_sign:
+                self.step = "checking the sign clips in the cloud"
+                clips = await self.clip_sizes(mine, language)
             self.step = "reading media"
             media = await workpeg.get_rows(self.t_media, limit=ROW_WINDOW)
             have = [m["data"].get("ref", "") for m in media]
@@ -1191,7 +1212,7 @@ class SetupPage(App):
             for s in mine:
                 d = s["data"]
                 self.step = "making media for " + d.get("ref", "")
-                for row in self.mock_media(d, base, language, with_sign,
+                for row in self.mock_media(d, base, language, clips,
                                            drawings):
                     signs = [m for m in media
                              if row["format"] == "sign"
@@ -1203,7 +1224,9 @@ class SetupPage(App):
                         for m in signs:
                             if (m["data"].get("url", "") != row["url"]
                                     or m["data"].get("cache_hash", "")
-                                    != row["cache_hash"]):
+                                    != row["cache_hash"]
+                                    or m["data"].get("bytes", 0)
+                                    != row["bytes"]):
                                 self.step = ("updating the sign row of "
                                              + d.get("ref", ""))
                                 await workpeg.update_row(
@@ -1243,7 +1266,11 @@ class SetupPage(App):
             if tour_ref == GOR_TOUR_REF:
                 count = self.gor_ready
             self.ready_note = f"{count} of {DEMO_STOP_COUNT} stops ready"
-            toast(self.ready_note, kind="success")
+            if self.clip_note != "":
+                self.ready_note = f"{self.ready_note}. {self.clip_note}"
+                toast(self.ready_note, kind="warning")
+            else:
+                toast(self.ready_note, kind="success")
         else:
             toast(self.ready_note, kind="danger")
         self.working = False
@@ -1279,22 +1306,93 @@ class SetupPage(App):
         MEDIA_BASE_URL is the same "/media" (docs/SPEC.md, media)."""
         return "/media"
 
-    def mock_media(self, stop, base, language, with_sign, drawings):
-        """One stop's media rows: sign for the real demo clip (with_sign),
+    def sign_key(self, stop, language):
+        """The sign clip's cache key, as the Function and
+        make_demo_clips.py: sign_text when set, else the text."""
+        signed = stop.get("sign_text", "")
+        if signed == "" or signed is None:
+            signed = stop.get("text", "")
+        return self.sha256_text("sign" + NUL + language + NUL
+                                + SIGN_VOICE + NUL + signed)
+
+    async def clip_sizes(self, mine, language):
+        """{cache key: bytes} for the stops whose clip is in cloud/media.
+        On any cloud problem: {} and a note, so no sign row is written or
+        changed."""
+        found = {}
+        token = await self.cloud_token()
+        if token == "":
+            return found
+        try:
+            for s in mine:
+                key = self.sign_key(s["data"], language)
+                got = await http.get(f"{store.cloud_api}/studio/media/{key}.mp4",
+                                     auth=token)
+                if got.get("exists", False):
+                    found[key] = got.get("bytes", 0)
+        except Exception as e:
+            self.clip_note = ("Sign clips could not be checked, so sign rows "
+                              f"were left as they were: {e.message}")
+            return {}
+        return found
+
+    def is_uuid(self, value):
+        text = value if value is not None else ""
+        if len(text) != 36:
+            return False
+        for i in range(36):
+            if i == 8 or i == 13 or i == 18 or i == 23:
+                if text[i] != "-":
+                    return False
+            elif text[i] not in HEX:
+                return False
+        return True
+
+    async def cloud_token(self):
+        """A VisitX cloud token (dev sign-in, as on the Live page), kept in
+        page memory; "" with clip_note set when there is none."""
+        if self.token != "":
+            return self.token
+        if not self.is_uuid(self.business_id.lower()):
+            self.clip_note = ("Sign clips were not checked: this page's "
+                              "business id is not a uuid.")
+            return ""
+        try:
+            me = await workpeg.me()
+            if me.get("id", "") == "" or me.get("role", "") == "":
+                self.clip_note = ("Sign clips were not checked: Workpeg did "
+                                  "not say who you are in this business.")
+                return ""
+            got = await http.post(f"{store.cloud_api}/auth/dev-sign-in", {
+                "businessId": self.business_id.lower(),
+                "businessName": (store.business if store.business != ""
+                                 else "Workpeg business"),
+                "subject": f"{me['id']}",
+                "name": me.get("name", "") if me.get("name", "") != ""
+                else "Studio member",
+                "role": me["role"],
+            })
+            self.token = got["token"]
+        except Exception as e:
+            self.clip_note = ("Sign clips were not checked: the VisitX cloud "
+                              f"at {store.cloud_api} did not sign in "
+                              f"({e.message}).")
+            return ""
+        return self.token
+
+    def mock_media(self, stop, base, language, clips, drawings):
+        """One stop's media rows: sign for the real clip when clips has its
+        key (with its real bytes),
         audio and picture as generate_stop's mock provider writes them.
         language is the tour's sign_language, as in the Function."""
         ref = stop.get("ref", "")
         text = stop.get("text", "")
         out = []
         # sign_text, when set, is what is signed, as in the Function.
-        signed = stop.get("sign_text", "")
-        if signed == "" or signed is None:
-            signed = text
-        if with_sign:
-            sign = self.sha256_text("sign" + NUL + language + NUL
-                                    + SIGN_VOICE + NUL + signed)
+        sign = self.sign_key(stop, language)
+        if sign in clips:
             out.append(self.media_row(ref, "sign", sign,
-                                      f"{base}/{sign}.mp4", 0))
+                                      f"{base}/{sign}.mp4", clips[sign]))
         spoken = stop.get("audio_description", "")
         if spoken == "" or spoken is None:
             spoken = text
@@ -1551,7 +1649,8 @@ class SetupPage(App):
                         visible=self.demo_loaded,
                     ),
                     Text("For testing while the Function waits for review: "
-                         "points sign at the demo clips in cloud/media, writes "
+                         "points sign at the demo clips in cloud/media (with "
+                         "their real sizes), writes "
                          "mock audio and picture rows, and sets the DEMO1 "
                          "stops to ready. No media is generated.",
                          variant="caption",
@@ -1590,9 +1689,10 @@ class SetupPage(App):
                         gap=16, align="center",
                         visible=self.hack_loaded,
                     ),
-                    Text("Writes mock audio and picture rows and sets the "
-                         "HACK1 stops to ready. No sign video: those stops "
-                         "say No sign video yet.",
+                    Text("Writes mock audio and picture rows, points sign "
+                         "at any HACK1 clip in cloud/media and sets the "
+                         "HACK1 stops to ready. A stop without a clip says "
+                         "No sign video yet.",
                          variant="caption", visible=self.hack_loaded),
                     Row(
                         Expanded(Text("Third demo tour GOR1",
@@ -1618,8 +1718,9 @@ class SetupPage(App):
                     ),
                     Text("Writes mock audio rows, uses the trek drawings as "
                          "the pictures (run scripts/gor1_pictures.py once "
-                         "on the cloud computer) and sets the GOR1 stops to "
-                         "ready. No sign video.",
+                         "on the cloud computer), points sign at any GOR1 "
+                         "clip in cloud/media and sets the GOR1 stops to "
+                         "ready.",
                          variant="caption", visible=self.gor_loaded),
                     gap=16,
                 ),

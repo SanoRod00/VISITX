@@ -346,6 +346,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for stop in stops
         }}
 
+    @application.get("/api/v1/studio/media/{name}")
+    async def media_file(name: str, member: dict = Depends(require_studio_member)) -> dict:
+        """Whether one file is in cloud/media, and its size: the Studio's
+        Setup page writes sign rows only for clips that exist, with their
+        real bytes. A plain file name only, never a path."""
+        if (len(name) > 128 or ".." in name or not name[:1].isalnum()
+                or any(not (ch.isascii() and (ch.isalnum() or ch in "._-")) for ch in name)):
+            raise Problem(422, "invalid", "name: a file name in cloud/media")
+        target = settings.media_path / name
+        if target.is_file():
+            return {"name": name, "exists": True, "bytes": target.stat().st_size}
+        return {"name": name, "exists": False, "bytes": 0}
+
     # ---- studio: sessions -----------------------------------------------
 
     def live_session(business: str, ref: str):
