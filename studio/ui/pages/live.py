@@ -17,9 +17,9 @@ event every few seconds, so the screen behaves like a real tour.
 """
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Center, ConstrainedBox, Container,
-    Expanded, Text, Tag, Image, Button, Modal, Input, TextArea, toast,
+    Expanded, Text, Tag, Icon, Image, Button, Modal, Input, TextArea, toast,
     Theme, biz_url, events, http, json, navigate, route, set_color_scheme,
-    set_interval, set_theme, set_title, store,
+    set_interval, set_theme, set_title, store, viewport,
 )
 
 from components import EmptyState, ErrorState, FormatTag, LoadingState
@@ -43,10 +43,13 @@ class LivePage(App):
     count = State(0)
     format_chips = State([])
     replies = State([])
+    latest_reply = State("")
+    alert_sent = State(False)
 
     captions_open = State(False)
     caption_text = State("")
     sending_caption = State(False)
+    last_caption = State("")
     alert_open = State(False)
     sending_alert = State(False)
     end_open = State(False)
@@ -126,6 +129,8 @@ class LivePage(App):
             self.count = 0
             self.format_chips = []
             self.replies = []
+            self.latest_reply = ""
+            self.alert_sent = False
             await self.connect()
         except Exception as e:
             toast(e.message, kind="danger")
@@ -190,7 +195,9 @@ class LivePage(App):
             who = "A visitor"
         line = f"{who}: {said}"
         self.replies = [line] + self.replies[:4]
-        toast(line, kind="info")
+        self.latest_reply = line
+        # No toast: on a phone it would cover Alert and End tour, and replies
+        # keep coming. The newest one shows under Next instead (live_view).
 
     # ---- Next / Back: moves every visitor -------------------------------
     async def next_stop(self):
@@ -215,6 +222,7 @@ class LivePage(App):
 
     # ---- Captions -------------------------------------------------------
     def open_captions(self):
+        self.last_caption = ""
         self.captions_open = True
 
     def close_captions(self):
@@ -234,7 +242,9 @@ class LivePage(App):
                                 {"text": text, "final": True},
                                 auth=store.guide_token)
             self.caption_text = ""
-            toast("Sent as captions", kind="success")
+            # Said in the dialog, not a toast: a toast would linger over
+            # Alert and End tour once the dialog closes.
+            self.last_caption = text
         except Exception as e:
             toast(e.message, kind="danger")
         self.sending_caption = False
@@ -256,7 +266,8 @@ class LivePage(App):
                                 {"type": "fire", "message": ALERT_MESSAGE},
                                 auth=store.guide_token)
             self.alert_open = False
-            toast("Alert sent to every visitor", kind="warning")
+            # A tag beside Live, not a toast: a toast would cover End tour.
+            self.alert_sent = True
         except Exception as e:
             toast(e.message, kind="danger")
         self.sending_alert = False
@@ -331,6 +342,7 @@ class LivePage(App):
                 gap=16,
             ),
             variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}},
         )
 
     def start_button(self):
@@ -346,6 +358,8 @@ class LivePage(App):
         return Column(
             Row(
                 Expanded(Text(self.tour_title, variant="title", heading=1)),
+                Tag("Alert sent", tone="critical", dot=True,
+                    visible=self.alert_sent),
                 Tag("Live", tone="success", dot=True),
                 align="center", gap=8,
             ),
@@ -367,27 +381,24 @@ class LivePage(App):
                 Expanded(Button("Back", variant="outline-gray",
                                 icon="arrow-left", size="lg", rounded=True,
                                 full_width=True, on_click=self.back_stop)),
-                Expanded(Button("Speak to captions", variant="outline-gray",
-                                icon="microphone", size="lg", rounded=True,
-                                full_width=True,
-                                on_click=self.open_captions)),
+                Expanded(self.captions_open_button()),
                 gap=8,
             ),
+            # The newest reply sits right under Next, where the guide looks
+            # all tour; the full list is further down.
             Container(
                 Row(
-                    Image(store.qr_url, alt="QR code to join this tour",
-                          width=128, height=128, fit="contain", radius=8,
-                          visible=store.qr_url != ""),
+                    Icon("message-circle", size=24),
                     Expanded(Column(
-                        Text("Visitors scan, or type", variant="muted"),
-                        Text(store.join_code, variant="display",
-                             weight="bold"),
+                        Text("Latest reply", variant="label"),
+                        Text(self.latest_reply, variant="heading"),
                         gap=4,
                     )),
                     align="center", gap=16,
                 ),
-                variant="card", padding=16,
+                variant="card", padding=16, visible=self.latest_reply != "",
             ),
+            Container(self.join_card(), variant="card", padding=16),
             Container(
                 Column(
                     Text(f"{self.count} visitors", variant="heading"),
@@ -402,7 +413,7 @@ class LivePage(App):
             ),
             Container(
                 Column(
-                    Text("Replies", variant="label"),
+                    Text("All replies", variant="label"),
                     Text("Replies from visitors appear here.",
                          variant="muted", visible=len(self.replies) == 0),
                     *[Text(r, variant="heading") for r in self.replies],
@@ -427,6 +438,8 @@ class LivePage(App):
                           label="What you say",
                           hint="Tap the microphone on your phone keyboard "
                                "to dictate, then send."),
+                    Text(f"Sent: {self.last_caption}", tone="success",
+                         visible=self.last_caption != ""),
                     Row(
                         Expanded(Button("Close", variant="outline-gray",
                                         full_width=True,
@@ -486,6 +499,39 @@ class LivePage(App):
             return Button("Next", icon="arrow-right", icon_position="right",
                           size="lg", rounded=True, full_width=True,
                           on_click=self.next_stop)
+
+    def join_card(self):
+        if viewport.compact:
+            # On a phone the big join code goes under the QR, not beside it.
+            return Column(
+                Image(store.qr_url, alt="QR code to join this tour",
+                      width=160, height=160, fit="contain", radius=8,
+                      visible=store.qr_url != ""),
+                Text("Visitors scan, or type", variant="muted"),
+                Text(store.join_code, variant="display", weight="bold"),
+                gap=8, align="center",
+            )
+        return Row(
+            Image(store.qr_url, alt="QR code to join this tour",
+                  width=128, height=128, fit="contain", radius=8,
+                  visible=store.qr_url != ""),
+            Expanded(Column(
+                Text("Visitors scan, or type", variant="muted"),
+                Text(store.join_code, variant="display", weight="bold"),
+                gap=4,
+            )),
+            align="center", gap=16,
+        )
+
+    def captions_open_button(self):
+        if viewport.compact:
+            # "Speak to captions" does not fit beside Back on a phone.
+            return Button("Captions", variant="outline-gray",
+                          icon="microphone", size="lg", rounded=True,
+                          full_width=True, on_click=self.open_captions)
+        return Button("Speak to captions", variant="outline-gray",
+                      icon="microphone", size="lg", rounded=True,
+                      full_width=True, on_click=self.open_captions)
 
     def caption_button(self):
         if self.sending_caption:
