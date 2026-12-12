@@ -1,4 +1,7 @@
-"""Generate the four DEMO1 Signapse clips once and save them by cache key.
+"""Generate a demo tour's Signapse clips once and save them by cache key.
+
+DEMO1 (docs/demo/demo-tour.json) by default; --tour names another demo file,
+such as docs/demo/gorilla-trek.json for GOR1.
 
 Run with environment variables SIGNAPSE_CLIENT_ID and SIGNAPSE_CLIENT_SECRET.
 No credential is accepted on the command line or written to disk.
@@ -24,8 +27,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="List planned clips without calling Signapse.")
     parser.add_argument("--only", type=int, metavar="N", help="Generate only the stop at position N.")
+    parser.add_argument("--tour", type=Path, default=ROOT / "docs" / "demo" / "demo-tour.json",
+                        help="The demo tour file (default docs/demo/demo-tour.json).")
     args = parser.parse_args()
-    demo = json.loads((ROOT / "docs" / "demo" / "demo-tour.json").read_text(encoding="utf-8"))
+    tour = args.tour if args.tour.is_absolute() else Path.cwd() / args.tour
+    demo = json.loads(tour.read_text(encoding="utf-8"))
     output = ROOT / "cloud" / "media"
     output.mkdir(parents=True, exist_ok=True)
     # As Setup and the Function: trimmed, lower case, "asl" when blank.
