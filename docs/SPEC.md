@@ -329,8 +329,10 @@ no code change. The Studio itself keeps calling the cloud at `store.cloud_api`
 `127.0.0.1`, the links use the cloud on this computer and the QR code is replaced by the
 warning "Phones can't open localhost. Paste your public address (for example your ngrok https
 address) here."
-Links: `<base>/join/<CODE>` and `<base>/join/<CODE>?format=sign|picture|captions|text`; the
-audio link is `<base>/audio.html?code=<CODE>` (the audio guide's own page) for now.
+Links, for now: `<base>/visit.html?code=<CODE>` (the fallback visitor page, `visit/src/visitor`,
+also in the QR code) and `<base>/visit.html?code=<CODE>&format=sign|captions|text`; the audio
+link is `<base>/audio.html?code=<CODE>` (the audio guide's own page). Once the visit app's
+`/join/<CODE>[?format=...]` route lands, the links move to it; `/qr.png` draws either form.
 Each has a Copy button. They go into WhatsApp messages and onto NFC tags, so a blind visitor's
 phone opens straight into audio. The visit site's `/join/:code` route reads `format` and skips
 the format picker when it is one of the five. The plain join link also has a QR code, drawn by

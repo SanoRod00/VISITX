@@ -35,10 +35,13 @@ UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
 FORMATS = {"sign", "audio", "picture", "captions", "text"}
 PING_SECONDS = 15.0
 # The ids in docs/demo/reply-cards.json.
-# The only URLs /qr.png draws: a VisitX join link, optionally with a format.
+# The only URLs /qr.png draws: a VisitX join link, optionally with a format:
+# /join/<CODE>[?format=...], or (until the app's /join route lands) the
+# fallback visitor page /visit.html?code=<CODE>[&format=...].
 JOIN_LINK = re.compile(
-    r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/join/[A-Za-z0-9]{4,12}"
-    r"(\?format=(sign|audio|picture|captions|text))?\Z")
+    r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?"
+    r"(/join/[A-Za-z0-9]{4,12}(\?format=(sign|audio|picture|captions|text))?"
+    r"|/visit\.html\?code=[A-Za-z0-9]{4,12}(&format=(sign|captions|text))?)\Z")
 REPLY_CARDS = {"yes", "no", "repeat", "write", "need-break", "toilet", "question", "help",
                "help-moving", "describe-again", "can-touch"}
 

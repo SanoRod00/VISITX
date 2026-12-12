@@ -731,13 +731,14 @@ class LivePage(App):
         return self.cloud_origin()
 
     def join_link(self, fmt):
+        # For now the fallback visitor page (visit/src/visitor) and the
+        # audio guide's own page (visit/src/audio); the visit app's
+        # /join/<code> route replaces them once it lands.
         if fmt == "":
-            return f"{self.link_base()}/join/{self.code}"
+            return f"{self.link_base()}/visit.html?code={self.code}"
         elif fmt == "audio":
-            # For now the audio guide's own page (visit/src/audio), until
-            # the visit app's format screen hosts it.
             return f"{self.link_base()}/audio.html?code={self.code}"
-        return f"{self.link_base()}/join/{self.code}?format={fmt}"
+        return f"{self.link_base()}/visit.html?code={self.code}&format={fmt}"
 
     def open_visit(self):
         navigate(biz_url(f"/visit/{self.code}"))
@@ -786,15 +787,14 @@ class LivePage(App):
                 self.share_row("Join link (visitor chooses)", ""),
                 self.share_row("Sign video", "sign"),
                 self.share_row("Audio", "audio"),
-                self.share_row("Picture guide", "picture"),
-                self.share_row("Captions", "captions"),
+                self.share_row("Large captions", "captions"),
                 self.share_row("Text", "text"),
                 Text("Until a public address is saved, these links work "
                      "only on this computer.", variant="caption",
                      visible=not self.address_public),
                 Row(
                     Image(f"{store.cloud_api}/qr.png?url="
-                          f"{self.public_address}/join/{self.code}",
+                          f"{self.public_address}/visit.html?code={self.code}",
                           alt=f"QR code for the join link of {self.code}",
                           width=160, height=160, fit="contain", lazy=False),
                     Expanded(Text("QR code for the plain join link. Print it "
