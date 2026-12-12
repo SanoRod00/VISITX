@@ -154,7 +154,10 @@ class PreviewPage(App):
                                    visible=self.uploading),
                             gap=8,
                         ),
-                        variant="card", padding=24, width=420,
+                        variant="card", padding=24,
+                        width=420,
+                        style={"@compact": {"padding": "var(--space-md)",
+                                            "width": "100%"}},
                     ),
                     Container(
                         Column(
@@ -167,7 +170,10 @@ class PreviewPage(App):
                                  visible=self.audio_url == ""),
                             gap=8,
                         ),
-                        variant="card", padding=24, width=420,
+                        variant="card", padding=24,
+                        width=420,
+                        style={"@compact": {"padding": "var(--space-md)",
+                                            "width": "100%"}},
                     ),
                     Container(
                         Column(
@@ -183,7 +189,10 @@ class PreviewPage(App):
                               for i in range(len(self.steps))],
                             gap=8,
                         ),
-                        variant="card", padding=24, width=420,
+                        variant="card", padding=24,
+                        width=420,
+                        style={"@compact": {"padding": "var(--space-md)",
+                                            "width": "100%"}},
                     ),
                     Container(
                         Column(
@@ -196,7 +205,10 @@ class PreviewPage(App):
                                  variant="muted"),
                             gap=8,
                         ),
-                        variant="card", padding=24, width=420,
+                        variant="card", padding=24,
+                        width=420,
+                        style={"@compact": {"padding": "var(--space-md)",
+                                            "width": "100%"}},
                     ),
                     Container(
                         Row(
@@ -213,7 +225,10 @@ class PreviewPage(App):
                                    on_click=self.print_marker),
                             align="center", gap=16,
                         ),
-                        variant="card", padding=24, width=420,
+                        variant="card", padding=24,
+                        width=420,
+                        style={"@compact": {"padding": "var(--space-md)",
+                                            "width": "100%"}},
                     ),
                     spacing=16,
                 ),
