@@ -16,11 +16,29 @@ cloud/media/<key>.mp4 (key: the Function's Signapse sign key); audio and
 picture stay the mock provider's rows. Pressing again updates the sign rows
 and skips the rest.
 
+All three "Make ... stops ready" buttons write a sign row only for a stop
+whose clip is in cloud/media under its sign cache key, with the clip's real
+bytes. The page asks the cloud (GET /studio/media/<key>.mp4, after the Live
+page's dev sign-in); when the cloud cannot answer, sign rows are left as
+they are and the note says why. A stop without a clip says "No sign video
+yet".
+
 A third button, "Load HACK1 tour", loads the second demo tour from
 docs/demo/hack-venue.json (the hackathon room, join code HACK1, sign
 language bsl), with its [PLACEHOLDERS] kept for editing on the Stops page.
-"Make HACK1 stops ready" writes its mock audio and picture rows and no sign
-row: there is no HACK1 clip, so its stops say "No sign video yet".
+"Make HACK1 stops ready" writes its mock audio and picture rows, and sign
+rows for any HACK1 clip in cloud/media.
+
+"Load GOR1 tour" loads the third demo tour from docs/demo/gorilla-trek.json
+(Teta's gorilla trek briefing, join code GOR1, sign language asl). "Make
+GOR1 stops ready" writes mock audio rows and, as each stop's picture, Teta's
+drawing at /media/gor1-picture-sN.svg (scripts/gor1_pictures.py copies them
+into cloud/media), and sign rows for the clips make_demo_clips.py --tour
+saved. Her own sign-sN.mp4 files are placeholders and are never used.
+
+Each demo tour also gets "Know before you go" (the optional visit_info
+column on visitx-tours, JSON text) from visitInfo in its docs/demo file,
+only while that column is blank. Set up adds the column to an older table.
 
 Running it twice is safe: it skips tables that exist and does not add the
 venue, the tour or its stops a second time.
@@ -32,7 +50,8 @@ import json
 
 from workpeg.ui import (
     App, State, Padding, Column, Row, Container, Expanded, Text, Button, Tag,
-    codec, dates, on_table_change, set_title, store, toast, workpeg,
+    codec, dates, http, on_table_change, route, set_title, store, toast,
+    workpeg,
 )
 
 from components import ErrorState, LoadingState, PageHeader
@@ -62,6 +81,22 @@ DEMO_JOIN_CODE = "DEMO1"
 HACK_VENUE_REF = "hackathon-venue"
 HACK_TOUR_REF = "hackathon-room-tour"
 HACK_JOIN_CODE = "HACK1"
+
+# The third demo tour, from docs/demo/gorilla-trek.json (Teta's mock tour).
+GOR_VENUE_REF = "volcanoes-demo"
+GOR_TOUR_REF = "gorilla-trek-briefing"
+GOR_JOIN_CODE = "GOR1"
+
+# A tour's optional "Know before you go", in visit_info as JSON text:
+# {"areas": [{"name", "photo", "description", "loud", "bright", "busy"}],
+#  "quietSpace": "..."}, loud, bright and busy from 1 to 3 (docs/SPEC.md).
+# The demo tours' copies of visitInfo in their docs/demo files.
+VISIT_INFO_HELP = ("Know before you go, as JSON: areas (name, photo, "
+                   "description, loud, bright and busy from 1 to 3) and "
+                   "quietSpace. Optional.")
+DEMO_VISIT_INFO = "{\"quietSpace\":\"Tell your guide if you need a break, and they will take you somewhere quiet. CHECK: ask the museum which room visitors can rest in.\",\"areas\":[{\"name\":\"Entrance hall\",\"photo\":\"\",\"description\":\"You meet your guide and your group here. The floor is smooth and flat.\",\"loud\":2,\"bright\":2,\"busy\":2},{\"name\":\"Exhibition rooms\",\"photo\":\"\",\"description\":\"The royal drum and the map of Rwanda are here. People speak quietly.\",\"loud\":1,\"bright\":2,\"busy\":2},{\"name\":\"Exits\",\"photo\":\"\",\"description\":\"Exit signs show the way out. Your guide walks out with you if there is an alarm.\",\"loud\":1,\"bright\":2,\"busy\":1}]}"
+HACK_VISIT_INFO = "{\"quietSpace\":\"Tell a guide or an organiser if you need a quiet place. A quieter spot is [QUIET SPOT].\",\"areas\":[{\"name\":\"Welcome desk\",\"photo\":\"\",\"description\":\"Collect your badge here and ask the organisers for help.\",\"loud\":2,\"bright\":2,\"busy\":2},{\"name\":\"Build area\",\"photo\":\"\",\"description\":\"Team tables with laptops and bright screens. Cables run along the floor, and people sometimes cheer.\",\"loud\":2,\"bright\":3,\"busy\":3},{\"name\":\"Stage\",\"photo\":\"\",\"description\":\"Teams present to the judges here. Microphones and speakers can be loud, and people clap after each talk.\",\"loud\":3,\"bright\":2,\"busy\":3}]}"
+GOR_VISIT_INFO = "{\"quietSpace\":\"The bench behind the briefing hut. Tell the ranger and you can rest there at any time.\",\"areas\":[{\"name\":\"Briefing hut\",\"photo\":\"/media/gor1-picture-s1.svg\",\"description\":\"You meet your group and the ranger here. It is outdoors and under a roof.\",\"loud\":2,\"bright\":2,\"busy\":3},{\"name\":\"Forest walk\",\"photo\":\"/media/gor1-picture-s2.svg\",\"description\":\"A walk of about one hour on a muddy path. The ranger walks in front.\",\"loud\":1,\"bright\":1,\"busy\":2},{\"name\":\"Gorilla family\",\"photo\":\"/media/gor1-picture-s3.svg\",\"description\":\"Everyone stays very quiet. Gorillas may make sudden sounds.\",\"loud\":2,\"bright\":1,\"busy\":2}]}"
 
 # How many rows one read takes. Far above the demo's needs.
 ROW_WINDOW = 500
@@ -97,6 +132,8 @@ class SetupPage(App):
     missing = State([])        # labels of the tables not found here
     replies_need_ref = State(False)  # visitx-replies made before its ref column
     stops_need_fields = State(False)  # visitx-stops made before its notes
+    tours_need_fields = State(False)  # visitx-tours made before visit_info
+    updates = State(0)         # how many tables need a new column
     demo_loaded = State(False)
     demo_venues = State(0)     # rows with the demo venue ref (1 when right)
     demo_tours = State(0)      # tours with join code DEMO1 (1 when right)
@@ -111,14 +148,22 @@ class SetupPage(App):
     hack_stops = State(0)      # of the 4 HACK1 stop refs, how many exist
     hack_ready = State(0)      # of those, how many are ready
     hack_loading = State(False)
+    gor_loaded = State(False)
+    gor_stops = State(0)       # of the 4 GOR1 stop refs, how many exist
+    gor_ready = State(0)       # of those, how many are ready
+    gor_loading = State(False)
     ready_note = State("")
     seed_error = State("")     # the last set-up failure, shown on the page
     step = State("")           # what set-up was doing, for seed_error
     loading = State(True)
     error = State("")
     working = State(False)
+    business_id = State("")    # from the URL; checked to be a uuid
+    token = State("")          # VisitX cloud access token: page memory only
+    clip_note = State("")      # why sign clips could not be checked
 
     async def on_mount(self):
+        self.business_id = route.business_id  # capture BEFORE the first await
         store.page_title = "Data setup"
         set_title("Data setup")
         on_table_change(self.changed)      # register BEFORE the first await
@@ -161,6 +206,15 @@ class SetupPage(App):
                                           and "sensory_note" in ids
                                           and "touch_note" in ids
                                           and "audio_more" in ids)
+        self.tours_need_fields = False
+        if self.t_tours != "":
+            got = await workpeg.get_table(self.t_tours)
+            self.tours_need_fields = not any(
+                c.get("id", "") == "visit_info"
+                for c in (got.get("columns", []) or []))
+        self.updates = len([x for x in [self.replies_need_ref,
+                                        self.stops_need_fields,
+                                        self.tours_need_fields] if x])
         found = await workpeg.get_tables(STAT_EVENTS)
         self.t_stat_events = found[0]["uuid"] if len(found) > 0 else ""
         pairs = [
@@ -211,9 +265,14 @@ class SetupPage(App):
         await self.find_hack()
 
     async def find_hack(self):
+        """HACK1 and GOR1: whether each is loaded, and how many stops are
+        ready."""
         self.hack_loaded = False
         self.hack_stops = 0
         self.hack_ready = 0
+        self.gor_loaded = False
+        self.gor_stops = 0
+        self.gor_ready = 0
         if self.t_tours == "" or self.t_stops == "":
             return
         tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
@@ -230,6 +289,19 @@ class SetupPage(App):
         self.hack_ready = len([
             s for s in mine if s["data"].get("status", "") == "ready"])
         self.hack_loaded = tour and self.hack_stops == 4
+        # GOR1, from the same rows.
+        tour = any(t["data"].get("join_code", "") == GOR_JOIN_CODE
+                   for t in tours)
+        mine = [s for s in stops
+                if s["data"].get("tour_id", "") == GOR_TOUR_REF]
+        refs = [s["data"].get("ref", "") for s in mine]
+        self.gor_stops = len([
+            r for r in ["gorilla-trek-briefing-1", "gorilla-trek-briefing-2",
+                        "gorilla-trek-briefing-3", "gorilla-trek-briefing-4"]
+            if r in refs])
+        self.gor_ready = len([
+            s for s in mine if s["data"].get("status", "") == "ready"])
+        self.gor_loaded = tour and self.gor_stops == 4
 
     async def load(self):
         try:
@@ -283,9 +355,54 @@ class SetupPage(App):
                 {"id": "sign_language", "name": "Sign language",
                  "type": "text", "position": 5000,
                  "description": "Sign language code, asl by default."},
+                {"id": "visit_info", "name": "Know before you go",
+                 "type": "text", "position": 6000,
+                 "description": VISIT_INFO_HELP},
             ],
         })
         self.t_tours = made["uuid"]
+
+    async def add_tour_fields(self):
+        """Give a visitx-tours table made before the optional visit_info
+        column that column. Additive only, as add_stop_fields."""
+        got = await workpeg.get_table(self.t_tours)
+        columns = got.get("columns", [])
+        if columns is None:
+            columns = []
+        if not any(c.get("id", "") == "visit_info" for c in columns):
+            await workpeg.update_table(self.t_tours, {"columns": columns + [
+                {"id": "visit_info", "name": "Know before you go",
+                 "type": "text", "position": 6000,
+                 "description": VISIT_INFO_HELP}]})
+        self.tours_need_fields = False
+
+    async def ensure_visit_info(self, tour_ref, text):
+        """Give one demo tour its "Know before you go" JSON when its
+        visit_info is blank, copying every other column. A venue's own
+        edit is never overwritten."""
+        if self.t_tours == "" or self.tours_need_fields:
+            return
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        tour = next((t for t in tours
+                     if t["data"].get("ref", "") == tour_ref), None)
+        if tour is None:
+            return
+        raw = tour["data"].get("visit_info", "")
+        if raw is not None and f"{raw}".strip() != "":
+            return
+        self.step = "adding visit info to " + tour_ref
+        data = {}
+        for key in tour["data"]:
+            data[key] = tour["data"][key]
+        data["visit_info"] = text
+        await workpeg.update_row(self.t_tours, tour["id"], {"data": data})
+
+    async def ensure_demo_visit_info(self):
+        """The three demo tours' visit_info, from visitInfo in
+        docs/demo/demo-tour.json, hack-venue.json and gorilla-trek.json."""
+        await self.ensure_visit_info(DEMO_TOUR_REF, DEMO_VISIT_INFO)
+        await self.ensure_visit_info(HACK_TOUR_REF, HACK_VISIT_INFO)
+        await self.ensure_visit_info(GOR_TOUR_REF, GOR_VISIT_INFO)
 
     async def create_stops(self):
         made = await workpeg.create_table({
@@ -797,7 +914,11 @@ class SetupPage(App):
             if self.stops_need_fields:
                 self.step = "adding the new stop columns"
                 await self.add_stop_fields()
+            if self.tours_need_fields:
+                self.step = "adding the visit info column to tours"
+                await self.add_tour_fields()
             await self.seed_hack()
+            await self.ensure_demo_visit_info()
         except Exception as e:
             self.seed_error = f"Loading HACK1 stopped while {self.step}: {e.message}"
         await self.load()
@@ -811,6 +932,146 @@ class SetupPage(App):
                                "incomplete. Press the button again.")
             toast(self.seed_error, kind="warning")
         self.hack_loading = False
+        self.working = False
+
+    async def seed_gor(self):
+        """The GOR1 tour from docs/demo/gorilla-trek.json, like seed_hack:
+        only missing rows are written. Its CHECK: notes are kept for the
+        venue to confirm; visitors never see or hear them."""
+        self.step = "reading venues"
+        venues = await workpeg.get_rows(self.t_venues, limit=ROW_WINDOW)
+        if not any(v["data"].get("ref", "") == GOR_VENUE_REF
+                   for v in venues):
+            self.step = "adding the GOR1 venue"
+            top = venues[0]["position"] if len(venues) > 0 else 0
+            await workpeg.add_row(self.t_venues, {
+                "data": {"ref": GOR_VENUE_REF, "name": "Volcanoes demo"},
+                "position": top + 1000,
+            })
+
+        self.step = "reading tours"
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        if not any(t["data"].get("join_code", "") == GOR_JOIN_CODE
+                   for t in tours):
+            self.step = "adding the GOR1 tour"
+            top = tours[0]["position"] if len(tours) > 0 else 0
+            await workpeg.add_row(self.t_tours, {
+                "data": {"ref": GOR_TOUR_REF, "venue_id": GOR_VENUE_REF,
+                         "title": "Gorilla trek briefing",
+                         "join_code": GOR_JOIN_CODE,
+                         "sign_language": "asl"},
+                "position": top + 1000,
+            })
+
+        wanted = [
+                {"position": 1000, "data": {
+                    "ref": "gorilla-trek-briefing-1",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 1,
+                    "title": "Welcome and today’s plan",
+                    "text": "Welcome to Volcanoes National Park. Today we walk for about one hour to reach a gorilla family. We spend one hour with them, then walk back together.",
+                    "simple_text": "We walk to the gorillas. We stay one hour. Then we walk back.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["We walk together", "About one hour", "Then we meet the gorillas"],
+                    "audio_description": "Stop 1. Welcome. You are at the briefing hut with your group and the ranger. The hut is outdoors, under a roof. Today the group walks for about one hour to reach a gorilla family, spends one hour with them, and then walks back together. CHECK: confirm the walk time with the rangers; it changes with where the family is that day.",
+                    "sign_text": "We walk about one hour to the gorillas, stay one hour, then walk back together.",
+                    "sensory_note": "The briefing hut can be busy, with many groups talking at once. Tell the ranger if you need a quieter place to wait.",
+                    "touch_note": "You may touch the benches and the posts of the hut. CHECK: ask the rangers whether visitors may hold a walking stick here.",
+                }},
+                {"position": 2000, "data": {
+                    "ref": "gorilla-trek-briefing-2",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 2,
+                    "title": "Stay 7 metres away",
+                    "text": "Always stay at least seven metres from the gorillas. If a gorilla comes closer, slowly step back. Never touch them.",
+                    "simple_text": "Stay far from the gorillas. Seven metres.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Stand back", "Seven metres", "Stay calm"],
+                    "audio_description": "Stop 2. Keep your distance. Seven metres is about the length of two cars, end to end. Stay at least that far from the gorillas at all times. If a gorilla walks towards you, take slow steps back. Never touch a gorilla, even if it comes close.",
+                    "sign_text": "Always stay seven metres from the gorillas. If one comes closer, step back slowly.",
+                    "sensory_note": "The forest path is quiet and shaded. It can be muddy and slippery.",
+                    "touch_note": "Do not touch the gorillas or the plants they are eating. You may hold the ranger's hand or arm on steep parts of the path. CHECK: confirm with the rangers that they offer a hand on steep parts.",
+                }},
+                {"position": 3000, "data": {
+                    "ref": "gorilla-trek-briefing-3",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 3,
+                    "title": "How to behave near the gorillas",
+                    "text": "Speak quietly and move slowly. Do not point or stare into their eyes. If a gorilla charges, crouch down, look away and stay still. The ranger will guide you.",
+                    "simple_text": "Be quiet. Move slowly. If a gorilla runs at you, crouch and stay still.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Speak softly", "Move slowly", "Crouch and look away"],
+                    "audio_description": "Stop 3. Near the gorillas. When you are with the family, speak softly and move slowly. Do not point at the gorillas, and do not look straight into their eyes. If a gorilla runs towards you, crouch down, look at the ground and stay still. The ranger stays beside the group and tells you what to do.",
+                    "sign_text": "Be quiet and move slowly. If a gorilla charges, crouch, look away and stay still.",
+                    "sensory_note": "Everyone is very quiet here. Gorillas may make sudden loud sounds, such as beating their chest or grunting.",
+                    "touch_note": "Do not touch the gorillas. Keep your hands close to your body.",
+                }},
+                {"position": 4000, "data": {
+                    "ref": "gorilla-trek-briefing-4",
+                    "tour_id": GOR_TOUR_REF,
+                    "position": 4,
+                    "title": "Photos, noise and health",
+                    "text": "Photos are allowed without flash. Keep your phone on silent. If you feel sick or have a cold, tell the ranger now, because gorillas can catch human illnesses.",
+                    "simple_text": "Photos are OK. No flash. Phone on silent. Tell the ranger if you feel sick.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Photos without flash", "Phone on silent", "Feeling sick? Tell the ranger"],
+                    "audio_description": "Stop 4. Photos and health. You may take photos, but turn off the flash first. Put your phone on silent now, so it does not ring near the gorillas. If you feel sick, or you have a cold or a cough, tell the ranger before the walk. Gorillas can catch illnesses from people. CHECK: confirm the rangers' rule for visitors who are unwell.",
+                    "sign_text": "No flash photos. Phone on silent. If you feel sick, tell the ranger now.",
+                    "sensory_note": "Camera clicks and phone sounds can startle the gorillas, so the group keeps phones silent.",
+                    "touch_note": "Nothing to touch at this stop.",
+                }},
+        ]
+        self.step = "reading stops"
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        have = [s["data"].get("ref", "") for s in stops]
+        top = stops[0]["position"] if len(stops) > 0 else 0
+        for i in range(len(wanted)):
+            ref = wanted[i]["data"]["ref"]
+            if not (ref in have):
+                self.step = "adding stop " + ref
+                top = top + 1000
+                await workpeg.add_row(self.t_stops, {
+                    "data": wanted[i]["data"], "position": top})
+        self.step = ""
+
+    async def load_gor(self):
+        """The "Load GOR1 tour" button: the tables (and the new stop
+        columns, which GOR1 uses) first, then the tour."""
+        if self.working:
+            return
+        self.working = True
+        self.gor_loading = True
+        self.seed_error = ""
+        self.step = "finding tables"
+        try:
+            await self.find_tables()
+            self.step = "creating tables"
+            await self.create_missing()
+            if self.stops_need_fields:
+                self.step = "adding the new stop columns"
+                await self.add_stop_fields()
+            if self.tours_need_fields:
+                self.step = "adding the visit info column to tours"
+                await self.add_tour_fields()
+            await self.seed_gor()
+            await self.ensure_demo_visit_info()
+        except Exception as e:
+            self.seed_error = f"Loading GOR1 stopped while {self.step}: {e.message}"
+        await self.load()
+        if self.seed_error != "":
+            toast(self.seed_error, kind="danger")
+        elif self.gor_loaded:
+            toast("The GOR1 tour is loaded. Check its CHECK: notes on the "
+                  "Stops page.", kind="success")
+        else:
+            self.seed_error = ("The writes were accepted, but GOR1 is still "
+                               "incomplete. Press the button again.")
+            toast(self.seed_error, kind="warning")
+        self.gor_loading = False
         self.working = False
 
     async def set_up(self):
@@ -829,6 +1090,9 @@ class SetupPage(App):
             if self.stops_need_fields:
                 self.step = "adding the new stop columns"
                 await self.add_stop_fields()
+            if self.tours_need_fields:
+                self.step = "adding the visit info column to tours"
+                await self.add_tour_fields()
             self.step = "checking the demo"
             await self.find_demo()
             if not self.demo_loaded:
@@ -838,6 +1102,7 @@ class SetupPage(App):
                          if t["data"].get("ref", "") == DEMO_TOUR_REF), None)
             if demo is not None:
                 await self.ensure_demo_language(demo)
+            await self.ensure_demo_visit_info()
         except Exception as e:
             self.seed_error = f"Set-up stopped while {self.step}: {e.message}"
         # Read back what the server now holds; that, not the writes, decides
@@ -857,18 +1122,60 @@ class SetupPage(App):
     # ---- demo stops ready without generation -------------------------------
 
     async def make_demo_ready(self):
-        await self.make_ready(DEMO_TOUR_REF, True)
+        await self.make_ready(DEMO_TOUR_REF, True, False)
 
     async def make_hack_ready(self):
-        # No HACK1 sign clip exists (no Signapse credit): no sign rows.
-        await self.make_ready(HACK_TOUR_REF, False)
+        # Sign rows only for clips that exist in cloud/media.
+        await self.make_ready(HACK_TOUR_REF, True, False)
 
-    async def make_ready(self, tour_ref, with_sign):
+    async def make_gor_ready(self):
+        # Sign rows only for clips made by make_demo_clips.py that exist in
+        # cloud/media; Teta's sign-sN.mp4 placeholders are never used. Her
+        # drawings are the pictures (scripts/gor1_pictures.py).
+        if self.working or self.readying or self.t_stops == "":
+            return
+        try:
+            await self.ensure_gor_sign_text()
+        except Exception as e:
+            toast(f"Could not add the GOR1 sign texts: {e.message}",
+                  kind="danger")
+            return
+        await self.make_ready(GOR_TOUR_REF, True, True)
+
+    async def ensure_gor_sign_text(self):
+        """GOR1 stops loaded before they had a sign_text get it (the key
+        safety message, under 120 characters), copying every other column.
+        A sign_text already set is never overwritten."""
+        texts = {  # the same texts as seed_gor and gorilla-trek.json
+            "gorilla-trek-briefing-1": "We walk about one hour to the gorillas, stay one hour, then walk back together.",
+            "gorilla-trek-briefing-2": "Always stay seven metres from the gorillas. If one comes closer, step back slowly.",
+            "gorilla-trek-briefing-3": "Be quiet and move slowly. If a gorilla charges, crouch, look away and stay still.",
+            "gorilla-trek-briefing-4": "No flash photos. Phone on silent. If you feel sick, tell the ranger now.",
+        }
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        for s in stops:
+            d = s["data"]
+            ref = d.get("ref", "")
+            have = d.get("sign_text", "")
+            if (d.get("tour_id", "") == GOR_TOUR_REF and ref in texts
+                    and (have is None or f"{have}".strip() == "")):
+                data = {}
+                for key in d:
+                    data[key] = d[key]
+                data["sign_text"] = texts[ref]
+                await workpeg.update_row(self.t_stops, s["id"],
+                                         {"data": data})
+
+    async def make_ready(self, tour_ref, with_sign, drawings):
         """Mock media rows for each stop of one demo tour, then status
         ready. Safe to press twice: a media row whose ref exists only has
         its url brought in line with media_base(), and a stop that is
         ready is written ready again. with_sign: point sign at the real
-        clip in cloud/media (DEMO1 only)."""
+        clip in cloud/media, for each stop whose clip the cloud says exists
+        (GET /studio/media/<key>.mp4), with its real bytes; a stop without
+        a clip gets no sign row. drawings: the picture is the
+        stop's drawing, /media/gor1-picture-sN.svg (GOR1 only), not the
+        mock steps file."""
         if self.working or self.readying:
             return
         if self.t_stops == "" or self.t_media == "" or self.t_tours == "":
@@ -892,6 +1199,11 @@ class SetupPage(App):
             stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
             mine = [s for s in stops
                     if s["data"].get("tour_id", "") == tour_ref]
+            clips = {}
+            self.clip_note = ""
+            if with_sign:
+                self.step = "checking the sign clips in the cloud"
+                clips = await self.clip_sizes(mine, language)
             self.step = "reading media"
             media = await workpeg.get_rows(self.t_media, limit=ROW_WINDOW)
             have = [m["data"].get("ref", "") for m in media]
@@ -900,7 +1212,8 @@ class SetupPage(App):
             for s in mine:
                 d = s["data"]
                 self.step = "making media for " + d.get("ref", "")
-                for row in self.mock_media(d, base, language, with_sign):
+                for row in self.mock_media(d, base, language, clips,
+                                           drawings):
                     signs = [m for m in media
                              if row["format"] == "sign"
                              and m["data"].get("stop_id", "") == row["stop_id"]
@@ -911,7 +1224,9 @@ class SetupPage(App):
                         for m in signs:
                             if (m["data"].get("url", "") != row["url"]
                                     or m["data"].get("cache_hash", "")
-                                    != row["cache_hash"]):
+                                    != row["cache_hash"]
+                                    or m["data"].get("bytes", 0)
+                                    != row["bytes"]):
                                 self.step = ("updating the sign row of "
                                              + d.get("ref", ""))
                                 await workpeg.update_row(
@@ -945,10 +1260,17 @@ class SetupPage(App):
             self.ready_note = f"Stopped while {self.step}: {e.message}"
         await self.load()
         if self.ready_note == "":
-            count = (self.demo_ready if tour_ref == DEMO_TOUR_REF
-                     else self.hack_ready)
+            count = self.demo_ready
+            if tour_ref == HACK_TOUR_REF:
+                count = self.hack_ready
+            if tour_ref == GOR_TOUR_REF:
+                count = self.gor_ready
             self.ready_note = f"{count} of {DEMO_STOP_COUNT} stops ready"
-            toast(self.ready_note, kind="success")
+            if self.clip_note != "":
+                self.ready_note = f"{self.ready_note}. {self.clip_note}"
+                toast(self.ready_note, kind="warning")
+            else:
+                toast(self.ready_note, kind="success")
         else:
             toast(self.ready_note, kind="danger")
         self.working = False
@@ -984,22 +1306,93 @@ class SetupPage(App):
         MEDIA_BASE_URL is the same "/media" (docs/SPEC.md, media)."""
         return "/media"
 
-    def mock_media(self, stop, base, language, with_sign):
-        """One stop's media rows: sign for the real demo clip (with_sign),
+    def sign_key(self, stop, language):
+        """The sign clip's cache key, as the Function and
+        make_demo_clips.py: sign_text when set, else the text."""
+        signed = stop.get("sign_text", "")
+        if signed == "" or signed is None:
+            signed = stop.get("text", "")
+        return self.sha256_text("sign" + NUL + language + NUL
+                                + SIGN_VOICE + NUL + signed)
+
+    async def clip_sizes(self, mine, language):
+        """{cache key: bytes} for the stops whose clip is in cloud/media.
+        On any cloud problem: {} and a note, so no sign row is written or
+        changed."""
+        found = {}
+        token = await self.cloud_token()
+        if token == "":
+            return found
+        try:
+            for s in mine:
+                key = self.sign_key(s["data"], language)
+                got = await http.get(f"{store.cloud_api}/studio/media/{key}.mp4",
+                                     auth=token)
+                if got.get("exists", False):
+                    found[key] = got.get("bytes", 0)
+        except Exception as e:
+            self.clip_note = ("Sign clips could not be checked, so sign rows "
+                              f"were left as they were: {e.message}")
+            return {}
+        return found
+
+    def is_uuid(self, value):
+        text = value if value is not None else ""
+        if len(text) != 36:
+            return False
+        for i in range(36):
+            if i == 8 or i == 13 or i == 18 or i == 23:
+                if text[i] != "-":
+                    return False
+            elif text[i] not in HEX:
+                return False
+        return True
+
+    async def cloud_token(self):
+        """A VisitX cloud token (dev sign-in, as on the Live page), kept in
+        page memory; "" with clip_note set when there is none."""
+        if self.token != "":
+            return self.token
+        if not self.is_uuid(self.business_id.lower()):
+            self.clip_note = ("Sign clips were not checked: this page's "
+                              "business id is not a uuid.")
+            return ""
+        try:
+            me = await workpeg.me()
+            if me.get("id", "") == "" or me.get("role", "") == "":
+                self.clip_note = ("Sign clips were not checked: Workpeg did "
+                                  "not say who you are in this business.")
+                return ""
+            got = await http.post(f"{store.cloud_api}/auth/dev-sign-in", {
+                "businessId": self.business_id.lower(),
+                "businessName": (store.business if store.business != ""
+                                 else "Workpeg business"),
+                "subject": f"{me['id']}",
+                "name": me.get("name", "") if me.get("name", "") != ""
+                else "Studio member",
+                "role": me["role"],
+            })
+            self.token = got["token"]
+        except Exception as e:
+            self.clip_note = ("Sign clips were not checked: the VisitX cloud "
+                              f"at {store.cloud_api} did not sign in "
+                              f"({e.message}).")
+            return ""
+        return self.token
+
+    def mock_media(self, stop, base, language, clips, drawings):
+        """One stop's media rows: sign for the real clip when clips has its
+        key (with its real bytes),
         audio and picture as generate_stop's mock provider writes them.
         language is the tour's sign_language, as in the Function."""
         ref = stop.get("ref", "")
         text = stop.get("text", "")
         out = []
         # sign_text, when set, is what is signed, as in the Function.
-        signed = stop.get("sign_text", "")
-        if signed == "" or signed is None:
-            signed = text
-        if with_sign:
-            sign = self.sha256_text("sign" + NUL + language + NUL
-                                    + SIGN_VOICE + NUL + signed)
+        sign = self.sign_key(stop, language)
+        if sign in clips:
             out.append(self.media_row(ref, "sign", sign,
-                                      f"{base}/{sign}.mp4", 0))
+                                      f"{base}/{sign}.mp4", clips[sign]))
         spoken = stop.get("audio_description", "")
         if spoken == "" or spoken is None:
             spoken = text
@@ -1014,9 +1407,20 @@ class SetupPage(App):
             steps_text = json.dumps(steps)
             picture = self.sha256_text("picture" + NUL + language + NUL
                                        + MOCK_PICTURE_VOICE + NUL + steps_text)
-            out.append(self.media_row(ref, "picture", picture,
-                                      f"{base}/mock/picture/{picture}.json",
-                                      len(self.utf8(steps_text))))
+            if drawings:
+                # Teta's drawing for this stop, copied into cloud/media by
+                # scripts/gor1_pictures.py; sizes as copied there.
+                n = stop.get("position", 0)
+                sizes = [0, 844, 786, 570, 713]
+                size = sizes[n] if n >= 1 and n <= 4 else 0
+                out.append(self.media_row(ref, "picture", picture,
+                                          f"{base}/gor1-picture-s{n}.svg",
+                                          size))
+            else:
+                out.append(self.media_row(
+                    ref, "picture", picture,
+                    f"{base}/mock/picture/{picture}.json",
+                    len(self.utf8(steps_text))))
         return out
 
     def media_row(self, stop_ref, media_format, digest, url, size):
@@ -1221,6 +1625,9 @@ class SetupPage(App):
                          "sensory note, touch note and more for audio. Press "
                          "Set up to add them; no row changes.",
                          variant="muted", visible=self.stops_need_fields),
+                    Text(f"{TOURS} needs its new optional Know before you "
+                         "go column. Press Set up to add it; no row changes.",
+                         variant="muted", visible=self.tours_need_fields),
                     Row(
                         Expanded(Text("Demo tour DEMO1", weight="semibold")),
                         self.demo_tag(),
@@ -1242,7 +1649,8 @@ class SetupPage(App):
                         visible=self.demo_loaded,
                     ),
                     Text("For testing while the Function waits for review: "
-                         "points sign at the demo clips in cloud/media, writes "
+                         "points sign at the demo clips in cloud/media (with "
+                         "their real sizes), writes "
                          "mock audio and picture rows, and sets the DEMO1 "
                          "stops to ready. No media is generated.",
                          variant="caption",
@@ -1281,10 +1689,39 @@ class SetupPage(App):
                         gap=16, align="center",
                         visible=self.hack_loaded,
                     ),
-                    Text("Writes mock audio and picture rows and sets the "
-                         "HACK1 stops to ready. No sign video: those stops "
-                         "say No sign video yet.",
+                    Text("Writes mock audio and picture rows, points sign "
+                         "at any HACK1 clip in cloud/media and sets the "
+                         "HACK1 stops to ready. A stop without a clip says "
+                         "No sign video yet.",
                          variant="caption", visible=self.hack_loaded),
+                    Row(
+                        Expanded(Text("Third demo tour GOR1",
+                                      weight="semibold")),
+                        self.gor_tag(),
+                        gap=8, align="center",
+                    ),
+                    Row(
+                        Expanded(Text("Gorilla trek briefing at Volcanoes "
+                                      "demo, sign language ASL, 4 stops. "
+                                      "Check its CHECK: notes on the Stops "
+                                      "page.", variant="muted")),
+                        self.gor_button(),
+                        gap=16, align="center",
+                    ),
+                    Row(
+                        Expanded(Text(f"{self.gor_ready} of "
+                                      f"{DEMO_STOP_COUNT} stops ready",
+                                      variant="muted")),
+                        self.gor_ready_button(),
+                        gap=16, align="center",
+                        visible=self.gor_loaded,
+                    ),
+                    Text("Writes mock audio rows, uses the trek drawings as "
+                         "the pictures (run scripts/gor1_pictures.py once "
+                         "on the cloud computer), points sign at any GOR1 "
+                         "clip in cloud/media and sets the GOR1 stops to "
+                         "ready.",
+                         variant="caption", visible=self.gor_loaded),
                     gap=16,
                 ),
                 variant="card", padding=24,
@@ -1315,6 +1752,31 @@ class SetupPage(App):
                           on_click=self.make_hack_ready,
                           visible=not self.readying)
 
+    def gor_tag(self):
+        if self.gor_loaded:
+            return Tag("Loaded", tone="success", dot=True)
+        else:
+            return Tag("Not loaded", tone="neutral", dot=True)
+
+    def gor_button(self):
+        if self.gor_loading:
+            return Button("Loading GOR1...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Load GOR1 tour", variant="outline-gray",
+                          icon="database-import", on_click=self.load_gor,
+                          visible=not self.gor_loaded and not self.working)
+
+    def gor_ready_button(self):
+        if self.readying_tour == GOR_TOUR_REF:
+            return Button("Making stops ready...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Make GOR1 stops ready (no generation)",
+                          variant="outline-gray", icon="circle-check",
+                          on_click=self.make_gor_ready,
+                          visible=not self.readying)
+
     def ready_button(self):
         if self.readying_tour == DEMO_TOUR_REF:
             return Button("Making stops ready...", variant="outline-gray",
@@ -1335,11 +1797,10 @@ class SetupPage(App):
                           visible=not self.working)
 
     def tables_tag(self):
-        if (len(self.missing) == 0 and self.replies_need_ref
-                and self.stops_need_fields):
-            return Tag("2 need an update", tone="warning", dot=True)
-        elif len(self.missing) == 0 and (self.replies_need_ref
-                                         or self.stops_need_fields):
+        if len(self.missing) == 0 and self.updates > 1:
+            return Tag(f"{self.updates} need an update", tone="warning",
+                       dot=True)
+        elif len(self.missing) == 0 and self.updates == 1:
             return Tag("1 needs an update", tone="warning", dot=True)
         elif len(self.missing) == 0:
             return Tag("All 7 ready", tone="success", dot=True)

@@ -84,6 +84,9 @@ class ToursPage(App):
     def open_setup(self):
         navigate(biz_url("/setup"))
 
+    def open_new(self):
+        navigate(biz_url("/new"))
+
     def open_stops(self, ref):
         navigate(biz_url(f"/tours/{ref}/stops"))
 
@@ -92,7 +95,12 @@ class ToursPage(App):
             Column(
                 PageHeader("Tours",
                            "Open a tour to review and approve its stops.",
-                           Spacer()),
+                           Button("New tour", icon="plus",
+                                  on_click=self.open_new,
+                                  visible=len(self.tours) > 0
+                                  and not self.loading
+                                  and self.error == ""
+                                  and not self.needs_setup)),
                 self.body(),
                 gap=24,
             ),
@@ -118,8 +126,9 @@ class ToursPage(App):
         elif len(self.tours) == 0:
             return EmptyState(
                 "map-2", "No tours yet",
-                "Load the demo tour on the Setup page to start.",
-                Button("Go to Setup", on_click=self.open_setup),
+                "Make one from your talk, or load the demo tours on the "
+                "Setup page.",
+                Button("New tour", icon="plus", on_click=self.open_new),
             )
         else:
             return Table(

@@ -9,7 +9,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import socket
+import subprocess
+import tempfile
 import time
 import uuid
 from dataclasses import dataclass
@@ -22,6 +25,11 @@ TOKEN_URL = "https://token.api.production.signapsesolutions.com/token"
 GENERATE_URL = "https://ai.api.production.signapsesolutions.com/v2/generate"
 MAX_TEXT_LENGTH = 400
 REQUEST_TIMEOUT_SECONDS = 20
+# Downloads of the result (the Location and the video): a slow storage host
+# gets 90 s a try, 4 tries with these pauses between, then curl.exe once.
+# A download failure never generates again: that would spend credit twice.
+DOWNLOAD_TIMEOUT_SECONDS = 90
+DOWNLOAD_BACKOFF_SECONDS = (2, 5, 10)
 POLL_TIMEOUT_SECONDS = 60
 USER_AGENT = "VisitX/1.0"
 ERROR_FIELDS = ("error", "error_description", "detail", "message")
@@ -35,6 +43,11 @@ _diagnostic_logged: set[str] = set()
 
 class SignapseError(RuntimeError):
     """Signapse did not supply a usable downloadable video URL."""
+
+
+class SignapseDownloadError(SignapseError):
+    """The clip was asked for, but fetching the result failed. Do not
+    generate again: fetch again, or give up."""
 
 
 @dataclass(frozen=True)
@@ -83,12 +96,15 @@ def urlopen(request: Request, timeout: float):
     return _opener.open(request, timeout=timeout)
 
 
-def _request(method: str, url: str, body: bytes | None, headers: dict[str, str]) -> Response:
+def _request(
+    method: str, url: str, body: bytes | None, headers: dict[str, str],
+    timeout: float = REQUEST_TIMEOUT_SECONDS,
+) -> Response:
     """One request. Redirects come back as responses, never followed."""
     headers = {"User-Agent": USER_AGENT, **headers}
     request = Request(url, data=body, headers=headers, method=method)
     try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+        with urlopen(request, timeout=timeout) as response:
             return Response(response.status, dict(response.headers.items()), response.read())
     except HTTPError as error:
         return Response(error.code, dict(error.headers.items()), error.read())
@@ -105,6 +121,60 @@ def _request_once_with_network_retry(
                 raise SignapseError(f"Signapse network request failed: {error}") from error
             logging.warning("Signapse network request failed; retrying once: %s", error)
     raise SignapseError("Signapse request did not return a response.")
+
+
+def _curl_get(url: str) -> Response:
+    """The last try of a download: curl.exe (or curl), without
+    Authorization, following no redirect itself. Only the host is ever
+    logged; the URL goes to curl as an argument, never to a log."""
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl:
+        raise SignapseDownloadError(f"Signapse result download failed from host {_host(url)}; curl is not installed.")
+    with tempfile.TemporaryDirectory() as folder:
+        body_path = os.path.join(folder, "body")
+        head_path = os.path.join(folder, "head")
+        try:
+            done = subprocess.run(
+                [curl, "-sS", "--max-time", str(DOWNLOAD_TIMEOUT_SECONDS), "-A", USER_AGENT,
+                 "-D", head_path, "-o", body_path, url],
+                capture_output=True, timeout=DOWNLOAD_TIMEOUT_SECONDS + 15, check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise SignapseDownloadError(
+                f"Signapse result download failed from host {_host(url)} with curl: {type(error).__name__}") from error
+        if done.returncode != 0:
+            raise SignapseDownloadError(
+                f"Signapse result download failed from host {_host(url)} with curl (exit {done.returncode}).")
+        status = 0
+        headers: dict[str, str] = {}
+        with open(head_path, "rb") as head:
+            for raw in head.read().decode("latin-1").splitlines():
+                if raw.startswith("HTTP/"):
+                    parts = raw.split()
+                    status = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+                    headers = {}
+                elif ":" in raw:
+                    name, value = raw.split(":", 1)
+                    headers[name.strip()] = value.strip()
+        with open(body_path, "rb") as body:
+            return Response(status, headers, body.read())
+
+
+def _download_get(url: str) -> Response:
+    """GET a result URL without Authorization: up to 4 tries of 90 s with
+    2, 5 and 10 s between them, then curl. Never generates again."""
+    attempts = len(DOWNLOAD_BACKOFF_SECONDS) + 1
+    for attempt in range(attempts):
+        try:
+            return _request("GET", url, None, {}, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+        except (URLError, socket.timeout, TimeoutError, ConnectionError) as error:
+            reason = getattr(error, "reason", error)
+            logging.warning("Signapse result download from host %s failed (try %d of %d): %s",
+                            _host(url), attempt + 1, attempts, type(reason).__name__)
+            if attempt < len(DOWNLOAD_BACKOFF_SECONDS):
+                time.sleep(DOWNLOAD_BACKOFF_SECONDS[attempt])
+    logging.warning("Signapse result download from host %s: trying curl", _host(url))
+    return _curl_get(url)
 
 
 def _json(response: Response) -> dict:
@@ -294,7 +364,7 @@ def _follow_location(location: str) -> Result:
     url = location
     hops = 0
     while True:
-        response = _request_once_with_network_retry("GET", url, None, {})
+        response = _download_get(url)
         if response.status in REDIRECTS:
             hops += 1
             if hops > 5:
@@ -307,7 +377,7 @@ def _follow_location(location: str) -> Result:
             location = nxt
             continue
         if response.status < 200 or response.status >= 300:
-            raise _failure("result request", response)
+            raise SignapseDownloadError(str(_failure("result request", response)))
         if "json" not in _header(response, "Content-Type").lower():
             return Result(url=location, file_bytes=response.body)
         value = _json(response)
@@ -368,14 +438,14 @@ def download(url: str) -> bytes:
     """Download the temporary Signapse URL for the local demo-clip script.
     Never with Authorization; redirects are followed by hand, a few hops."""
     for _ in range(5):
-        response = _request_once_with_network_retry("GET", url, None, {})
+        response = _download_get(url)
         if response.status in REDIRECTS:
             url = _header(response, "Location")
             if not url.startswith(("https://", "http://")):
                 raise SignapseError("Signapse download redirect had no usable Location.")
             continue
         if response.status < 200 or response.status >= 300:
-            raise _failure("download", response)
+            raise SignapseDownloadError(str(_failure("download", response)))
         return response.body
     raise SignapseError("Signapse download redirected too many times.")
 

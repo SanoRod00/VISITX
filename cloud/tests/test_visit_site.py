@@ -57,3 +57,14 @@ def test_not_built(tmp_path):
         got = client.get("/join/DEMO1")
         assert got.status_code == 404
         assert got.json()["type"].endswith("/visit-not-built")
+
+
+def test_join_link_opens_the_app_with_the_code(tmp_path):
+    with TestClient(create_app(site_settings(tmp_path))) as client:
+        got = client.get("/join/gor1", follow_redirects=False)
+        assert got.status_code == 302 and got.headers["location"] == "/?code=GOR1"
+        got = client.get("/join/DEMO1?format=audio", follow_redirects=False)
+        assert got.headers["location"] == "/?code=DEMO1&format=audio"
+        got = client.get("/join/DEMO1?format=evil", follow_redirects=False)
+        assert got.headers["location"] == "/?code=DEMO1"
+        assert client.get("/join/x", follow_redirects=False).status_code == 200   # not a code: the app

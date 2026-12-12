@@ -20,9 +20,21 @@ export type Stop = {
   media: Partial<Record<"sign" | "audio" | "picture", MediaFile>>;
 };
 
+/** "Know before you go" (docs/SPEC.md): loud, bright and busy from 1 to 3. */
+export type VisitArea = {
+  name: string;
+  photo: string;
+  description: string;
+  loud: 1 | 2 | 3;
+  bright: 1 | 2 | 3;
+  busy: 1 | 2 | 3;
+};
+export type VisitInfo = { areas: VisitArea[]; quietSpace: string };
+
 export type Tour = {
   tour: { ref: string; title: string; venue: string; joinCode: string; signLanguage: string };
   stops: Stop[];
+  visitInfo?: VisitInfo | null; // null or absent: the venue has not added it
   live: { position: number; status: "live" | "ended" } | null;
 };
 

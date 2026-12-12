@@ -20,7 +20,7 @@ row's `ref` in the column named in SPEC.md (`venue_id`, `tour_id`, `stop_id`,
 | Label | Columns (`*` required) |
 |---|---|
 | `visitx-venues` | `ref`*, `name`* |
-| `visitx-tours` | `ref`*, `venue_id`*, `title`*, `join_code`*, `sign_language` |
+| `visitx-tours` | `ref`*, `venue_id`*, `title`*, `join_code`*, `sign_language`, `visit_info`, `status` (draft, processing, review), `source_text`, `recording` |
 | `visitx-stops` | `ref`*, `tour_id`*, `position`* (number), `title`*, `text`*, `simple_text`, `marker_id` (number), `status`* (draft, approved, ready), `picture_steps` (list of text), `audio_description`, `sign_text` (signed instead of `text` when set; it keys the sign media), `sensory_note`, `touch_note`, `audio_more` |
 | `visitx-media` | `ref`*, `stop_id`*, `format`* (sign, audio, picture, captions, text), `url`*, `cache_hash`*, `bytes` (number), `created_at` (datetime) |
 | `visitx-sessions` | `ref`*, `tour_id`*, `guide_token`* (unused: stays `pending`; the guide's authority is their Workpeg sign-in), `current_position` (number), `status`* (live, ended), `started_at` (datetime) |
@@ -51,3 +51,21 @@ The second demo tour, `HACK1` (`docs/demo/hack-venue.json`), is loaded by its ow
 venue `hackathon-venue`, tour `hackathon-room-tour` (sign language `bsl`), stops
 `hackathon-room-tour-1` to `-4` with `sign_text`, `sensory_note`, `touch_note` and
 `audio_more`. Its `[PLACEHOLDERS]` stay as written until edited on the Stops page.
+
+## Tours made on the New tour page
+
+`prepare_tour` needs two `visitx-tours` fields before its post-save hook can be
+registered. The New tour page (`ui/pages/create.py`) adds them, and `recording`, the
+first time "Create stops" runs, when they are missing (additive: no row changes). The
+Function does not change the table schema.
+
+| Field | Type | Purpose |
+|---|---|---|
+| `status` | `mutable_select` | `draft`, `processing`, `review`; saving `processing` starts preparation. |
+| `source_text` | `text` | Source material used to prepare accessible draft stops. |
+| `recording` | `text` | Drive file id of the recorded talk, in the "VisitX recordings" folder. |
+
+Until the hook is approved, the page itself splits `source_text` into draft stops
+(`<tour>-draft-N`, as the Function names them) and saves the tour as `review`. Setting
+`HOOK_PREPARES = True` in `create.py` saves it as `processing` instead, and the Function
+makes the stops. Older tours have no `status`; read it with `.get`.

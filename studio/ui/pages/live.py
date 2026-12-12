@@ -1,6 +1,7 @@
 """Live tour (/live): the guide's screen for one tour, picked by join code
-(DEMO1 by default; HACK1 is the second demo tour). The join code, the share
-links and the QR code follow the picked tour.
+(DEMO1 by default; HACK1 and GOR1 are the other demo tours). The picker
+lists every tour with a join code, so a tour appears once Setup loads it.
+The join code, the share links and the QR code follow the picked tour.
 
 "Start tour" adds a sessions row. Next and Back move current_position on
 that row. Every change is saved in Workpeg first (the record), then sent to
@@ -45,15 +46,15 @@ VISITORS_EVERY = 5000      # ms between counts of connected phones
 # characters are sent.
 REF_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 HEX = "0123456789abcdef"
-# Where the join link and the QR code open. For now the fallback visitor
-# page; when Teta's /join/<code> screens are merged, switch to
-#   JOIN_PATH = "/join/"   and   JOIN_FORMAT = "?format="
-# (docs/INTEGRATION.md). The audio link stays /audio.html?code=.
-JOIN_PATH = "/visit.html?code="
-JOIN_FORMAT = "&format="
+# Where the join link and the QR code open: Teta's app (docs/INTEGRATION.md).
+# The cloud sends /join/<CODE>[?format=] on to /?code=<CODE>, where her join
+# screen joins at once. The audio link stays /audio.html?code=, and the old
+# /visit.html?code= page still works.
+JOIN_PATH = "/join/"
+JOIN_FORMAT = "?format="
 # What the guide says out loud ("open <address><JOIN_ENTRY> and type the
-# code"): the page that asks for a code. "" once /join/ is merged.
-JOIN_ENTRY = "/visit.html"
+# code"): the page that asks for a code, the app's home.
+JOIN_ENTRY = ""
 
 # The public address is a host name (and port) only, so a link or the QR
 # code can never carry anything else.
@@ -880,7 +881,8 @@ class LivePage(App):
                 self.tour_picker(),
                 EmptyState(
                     "map-2", "This tour is not loaded",
-                    "Load the demo tours (DEMO1, HACK1) on the Setup page.",
+                    "Load the demo tours (DEMO1, HACK1, GOR1) on the Setup "
+                    "page.",
                     Button("Go to Setup", on_click=self.open_setup),
                 ),
                 gap=24,

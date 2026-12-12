@@ -50,7 +50,7 @@ def test_tunnel_listener(ports):
 
     # The visit site, the API and /media, on the tunnel's host.
     for path in ("/join/DEMO1", "/join/DEMO1?format=audio", "/audio.html?code=DEMO1"):
-        got = httpx.get(f"{tunnel}{path}", headers=TUNNEL)
+        got = httpx.get(f"{tunnel}{path}", headers=TUNNEL, follow_redirects=True)  # /join/ goes to /?code=
         assert got.status_code == 200 and "VisitX" in got.text, path
     public = httpx.get(f"{tunnel}/api/v1/tours/DEMO1", headers=TUNNEL).json()
     sign = next(s for s in public["stops"] if s["ref"] == "museum-highlights-3")["media"]["sign"]
@@ -87,3 +87,20 @@ def test_tunnel_listener(ports):
                       json={"position": 2}, headers=studio).status_code == 200
     reader.join(timeout=10)
     assert names == ["hello", "cue"]
+
+
+def test_connection_resets_are_quiet_and_other_errors_are_not():
+    from app.serve import quiet_resets
+
+    seen = []
+
+    class Loop:
+        def default_exception_handler(self, context):
+            seen.append(context["exception"])
+
+    loop = Loop()
+    quiet_resets(loop, {"message": "callback", "exception": ConnectionResetError(10054, "reset")})
+    quiet_resets(loop, {"message": "callback", "exception": ConnectionAbortedError()})
+    other = RuntimeError("real problem")
+    quiet_resets(loop, {"message": "callback", "exception": other})
+    assert seen == [other]

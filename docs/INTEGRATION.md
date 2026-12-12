@@ -64,6 +64,8 @@ show yourself, use `forVisitors(text)` from `visit/src/audio/index.ts`.
   | `media.picture.steps` | `stop.pictureSteps` |
   | status `reconnecting` | `polling` / `waiting` |
   | `sendReply(...)` | `sendReply(code, { cardId })` |
+  | `data.visitInfo` (KnowBeforeScreen) | `tour.visitInfo` from `GET /tours/:code`, or `null` (docs/SPEC.md, Know before you go). The adapter passes it through. |
+  | (the visitor's format) | `joinSession(sessionId, handlers, { format })` on the adapter, so the guide's Live page counts phones by format. `state/tour.tsx` passes it. |
 
 - **Audio format:** render `<AudioGuide joinCode={code} />` in your Audio view, or send the visitor
   to `/audio.html?code=<code>`.
@@ -82,6 +84,10 @@ JOIN_ENTRY = ""             # was "/visit.html": the page that asks for a code
 ```
 
 The QR code and the share links follow them. The audio link stays `/audio.html?code=`.
+
+Done on 2026-12-11. Your router has no `/join/:code` route, so the cloud answers
+`/join/<CODE>[?format=]` with a redirect to `/?code=<CODE>[&format=]`, which your JoinScreen
+joins straight away. If you add a `/join/:code` route later, tell Sano so the redirect can go.
 
 ## Shared files: tell Sano before changing them
 

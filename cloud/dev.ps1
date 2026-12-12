@@ -6,6 +6,10 @@
 #   .\dev.ps1 tunnel serves, and ALSO plain http on 127.0.0.1:8788 (local
 #                    only) for a tunnel such as ngrok to forward to:
 #                    ngrok http 8788
+#   .\dev.ps1 tunnel-forever
+#                    as tunnel, and starts it again within 2 s whenever it
+#                    stops (a crash, a closed port). Ctrl+C twice, or close
+#                    the window, to stop it for good.
 #   .\dev.ps1 test   runs the tests
 param([string]$what = "serve")
 Set-Location $PSScriptRoot
@@ -36,6 +40,14 @@ if ($what -eq "test") {
         exit 1
     }
     $serve = @("-m", "app.serve", "--port", "8787", "--cert", $cert, "--key", $key)
-    if ($what -eq "tunnel") { $serve += @("--tunnel-port", "8788") }
+    if ($what -eq "tunnel" -or $what -eq "tunnel-forever") { $serve += @("--tunnel-port", "8788") }
+    if ($what -eq "tunnel-forever") {
+        $host.UI.RawUI.WindowTitle = "VisitX cloud (tunnel-forever)"
+        while ($true) {
+            & $python @serve
+            Write-Host "VisitX cloud stopped (exit $LASTEXITCODE) at $(Get-Date -Format HH:mm:ss); starting again in 1 s. Close this window to stop."
+            Start-Sleep -Seconds 1
+        }
+    }
     & $python @serve
 }

@@ -60,8 +60,23 @@ def listeners(app, port: int, cert: str | None, key: str | None,
     return group
 
 
+# A phone that drops its connection (a tunnel closing an SSE stream, a tab
+# going to sleep) makes Windows' event loop print a full traceback for
+# ConnectionResetError [WinError 10054] from a transport callback. It is
+# harmless and floods the window during a demo; every other error still
+# reaches the default handler.
+QUIET_ERRORS = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)
+
+
+def quiet_resets(loop: asyncio.AbstractEventLoop, context: dict) -> None:
+    if isinstance(context.get("exception"), QUIET_ERRORS):
+        return
+    loop.default_exception_handler(context)
+
+
 async def run(group: list[Listener]) -> None:
     """Starts the first listener, then (once the app has started) the rest."""
+    asyncio.get_running_loop().set_exception_handler(quiet_resets)
     first = asyncio.create_task(group[0].serve())
     if len(group) == 1:
         await first
