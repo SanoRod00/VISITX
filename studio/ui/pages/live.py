@@ -639,6 +639,10 @@ class LivePage(App):
     def join_link(self, fmt):
         if fmt == "":
             return f"{store.visit_base}/join/{self.code}"
+        elif fmt == "audio":
+            # For now the audio guide's own page (visit/src/audio), until
+            # the visit app's format screen hosts it.
+            return f"{store.visit_base}/audio.html?code={self.code}"
         return f"{store.visit_base}/join/{self.code}?format={fmt}"
 
     def open_visit(self):

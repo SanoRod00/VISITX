@@ -312,7 +312,8 @@ The Live page picks the tour by join code; the join code, share links and QR fol
 
 The Live page lists one link per format, built from the Studio's one `store.visit_base`
 (`https://localhost:8787` now, `https://<NGROK_DOMAIN>` later):
-`<visit_base>/join/<CODE>` and `<visit_base>/join/<CODE>?format=sign|audio|picture|captions|text`.
+`<visit_base>/join/<CODE>` and `<visit_base>/join/<CODE>?format=sign|picture|captions|text`; the
+audio link is `<visit_base>/audio.html?code=<CODE>` (the audio guide's own page) for now.
 Each has a Copy button. They go into WhatsApp messages and onto NFC tags, so a blind visitor's
 phone opens straight into audio. The visit site's `/join/:code` route reads `format` and skips
 the format picker when it is one of the five. The plain join link also has a QR code, drawn by
