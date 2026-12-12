@@ -317,10 +317,17 @@ The Live page picks the tour by join code; the join code, share links and QR fol
 
 ## Share links
 
-The Live page lists one link per format, built from the Studio's one `store.visit_base`
-(`https://localhost:8787` now, `https://<NGROK_DOMAIN>` later):
-`<visit_base>/join/<CODE>` and `<visit_base>/join/<CODE>?format=sign|picture|captions|text`; the
-audio link is `<visit_base>/audio.html?code=<CODE>` (the audio guide's own page) for now.
+The Live page lists one link per format, built from its **Public address** (`<base>`): the
+https address phones use to reach the cloud through a tunnel, such as
+`https://name.ngrok-free.app`. Staff paste it on the Live page; it is kept as `https://<host>`
+(host name and port only) in that browser (`State(persist=True)`), so a new tunnel address needs
+no code change. The Studio itself keeps calling the cloud at `store.cloud_api`
+(`https://localhost:8787/api/v1`). While the address is empty or names `localhost` or
+`127.0.0.1`, the links use the cloud on this computer and the QR code is replaced by the
+warning "Phones can't open localhost. Paste your public address (for example your ngrok https
+address) here."
+Links: `<base>/join/<CODE>` and `<base>/join/<CODE>?format=sign|picture|captions|text`; the
+audio link is `<base>/audio.html?code=<CODE>` (the audio guide's own page) for now.
 Each has a Copy button. They go into WhatsApp messages and onto NFC tags, so a blind visitor's
 phone opens straight into audio. The visit site's `/join/:code` route reads `format` and skips
 the format picker when it is one of the five. The plain join link also has a QR code, drawn by

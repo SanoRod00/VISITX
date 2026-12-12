@@ -72,15 +72,13 @@ class Main(Router):
     # cloud_api is the VisitX cloud's base URL: the ONE place it is set
     # (docs/SPEC.md, "Cloud API"). Right in every business, so it may live
     # in the Store. Dev: the local FastAPI over https (a mkcert certificate,
-    # cloud/dev.ps1 cert), because the dev page is https; switch to
-    # https://<NGROK_DOMAIN>/api/v1 once the tunnel is reserved.
-    # visit_base is where visitors open VisitX: the ONE base of every share
-    # link (/join/<code>?format=...). The cloud serves the visit site, so it
-    # is the cloud's origin; switch it to https://<NGROK_DOMAIN> with
-    # cloud_api.
+    # cloud/dev.ps1 cert), because the dev page is https. It stays
+    # localhost: only phones go through the tunnel.
+    # Where visitors open VisitX (the base of every share link and the QR
+    # code) is not here: staff paste the public tunnel address on the Live
+    # page, because phones cannot open localhost.
     store = Store(business="", page_title="",
-                  cloud_api="https://localhost:8787/api/v1",
-                  visit_base="https://localhost:8787")
+                  cloud_api="https://localhost:8787/api/v1")
     routes = [
         Route("/", Landing),
         Shell(AppShell, "/b/[business_id]", [

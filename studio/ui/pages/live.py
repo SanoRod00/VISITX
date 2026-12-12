@@ -21,7 +21,7 @@ row's guide_token column is unused and stays "pending".
 """
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
-    Button, Image, Modal, Select, StatusBanner, biz_url, clock, copy, dates, http,
+    Button, Icon, Image, Input, Modal, TextInput, Select, StatusBanner, biz_url, clock, copy, dates, http,
     navigate, on_table_change, route, set_interval, set_title, store, toast,
     workpeg,
 )
@@ -44,6 +44,9 @@ COLLECT_LIMIT = 100
 # characters are sent.
 REF_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 HEX = "0123456789abcdef"
+# The public address is a host name (and port) only, so a link or the QR
+# code can never carry anything else.
+HOST_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789.-:"
 SIGN_IN_EVERY = 60000      # ms between checks that the token is fresh
 RENEW_BEFORE = 300000      # renew this many ms before it runs out
 
@@ -56,6 +59,14 @@ class LivePage(App):
     tour_ref = State("")
     code = State("DEMO1", persist=True)  # the picked tour's join code
     tour_options = State([])   # [{value: join code, label}] for the picker
+    # Where phones open VisitX: the cloud through a public tunnel, such as
+    # https://name.ngrok-free.app. A preference of this browser, not a
+    # business's data, so it may persist (AGENTS.md section 8). The Studio
+    # itself keeps calling the cloud at store.cloud_api.
+    public_address = State("", persist=True)
+    address_draft = State("")
+    address_note = State("")   # why the typed address was refused
+    address_public = State(False)  # set, and not localhost or 127.0.0.1
     tour_title = State("")
     titles = State([])         # stop titles in stop order
     session_id = State(0)      # Workpeg row id of the live session, 0 when none
@@ -89,6 +100,8 @@ class LivePage(App):
         on_table_change(self.changed)      # register BEFORE the first await
         set_interval(self.collect, COLLECT_EVERY)
         set_interval(self.keep_signed_in, SIGN_IN_EVERY)
+        self.address_draft = self.public_address
+        self.address_public = self.is_public(self.public_address)
         await self.load()
         await self.sign_in()
 
@@ -631,19 +644,100 @@ class LivePage(App):
             all=24,
         )
 
+    # ---- public address ---------------------------------------------------
+
+    def is_public(self, address):
+        """Phones can open it: set, and not this computer's own name."""
+        text = address if address is not None else ""
+        return (text != "" and "localhost" not in text
+                and "127.0.0.1" not in text)
+
+    def set_address_draft(self, value):
+        self.address_draft = value
+        self.address_note = ""
+
+    def submit_address(self, value):
+        self.address_draft = value
+        self.save_address()
+
+    def save_address(self):
+        """Keeps https://<host>, from what was pasted: the scheme may be
+        left off, a trailing / is dropped, and anything but a host name and
+        port is refused. An empty box clears it."""
+        text = self.address_draft.strip().lower()
+        host = text
+        if text[:8] == "https://":
+            host = text[8:]
+        elif text[:7] == "http://":
+            self.address_note = ("Use the https address. Phones need https "
+                                 "for the audio guide.")
+            return
+        for i in range(4):
+            if host[len(host) - 1:] == "/":
+                host = host[:len(host) - 1]
+        for ch in host:
+            if ch not in HOST_SAFE:
+                self.address_note = ("Paste only the address, such as "
+                                     "https://name.ngrok-free.app, with no "
+                                     "path after it.")
+                return
+        self.public_address = f"https://{host}" if host != "" else ""
+        self.address_draft = self.public_address
+        self.address_note = ""
+        self.address_public = self.is_public(self.public_address)
+        if self.public_address == "":
+            toast("Public address cleared", kind="info")
+        elif self.address_public:
+            toast("Public address saved", kind="success")
+        else:
+            toast("Saved, but phones cannot open localhost", kind="warning")
+
+    def address_field(self):
+        if self.address_note != "":
+            return Input(
+                TextInput(value=self.address_draft,
+                          on_change=self.set_address_draft,
+                          on_submit=self.submit_address,
+                          placeholder="https://name.ngrok-free.app"),
+                label="Public address",
+                message=self.address_note, status="error",
+            )
+        else:
+            return Input(
+                TextInput(value=self.address_draft,
+                          on_change=self.set_address_draft,
+                          on_submit=self.submit_address,
+                          placeholder="https://name.ngrok-free.app"),
+                label="Public address",
+                hint="The https address phones use to reach the VisitX "
+                     "cloud, such as your ngrok address.",
+            )
+
+    def cloud_origin(self):
+        """store.cloud_api without its /api/v1: the cloud on this computer."""
+        api = store.cloud_api
+        if len(api) > 7 and api[len(api) - 7:] == "/api/v1":
+            return api[:len(api) - 7]
+        return api
+
     # ---- share links ------------------------------------------------------
-    # One link per format, from store.visit_base (localhost now, ngrok
-    # later). They go into WhatsApp messages and onto NFC tags, so a blind
-    # visitor's phone opens straight into audio.
+    # One link per format, from the public address (the cloud on this
+    # computer until one is set). They go into WhatsApp messages and onto
+    # NFC tags, so a blind visitor's phone opens straight into audio.
+
+    def link_base(self):
+        if self.address_public:
+            return self.public_address
+        return self.cloud_origin()
 
     def join_link(self, fmt):
         if fmt == "":
-            return f"{store.visit_base}/join/{self.code}"
+            return f"{self.link_base()}/join/{self.code}"
         elif fmt == "audio":
             # For now the audio guide's own page (visit/src/audio), until
             # the visit app's format screen hosts it.
-            return f"{store.visit_base}/audio.html?code={self.code}"
-        return f"{store.visit_base}/join/{self.code}?format={fmt}"
+            return f"{self.link_base()}/audio.html?code={self.code}"
+        return f"{self.link_base()}/join/{self.code}?format={fmt}"
 
     def open_visit(self):
         navigate(biz_url(f"/visit/{self.code}"))
@@ -675,15 +769,32 @@ class LivePage(App):
                 Button("Open the visitor view in Workpeg",
                        variant="link-gray", icon="external-link",
                        on_click=self.open_visit),
+                Row(
+                    Expanded(self.address_field()),
+                    Button("Save address", variant="outline-gray",
+                           icon="device-floppy", on_click=self.save_address),
+                    gap=16, align="end",
+                ),
+                Row(
+                    Icon("alert-triangle"),
+                    Expanded(Text("Phones can't open localhost. Paste your "
+                                  "public address (for example your ngrok "
+                                  "https address) here.", tone="warning")),
+                    gap=8, align="start",
+                    visible=not self.address_public,
+                ),
                 self.share_row("Join link (visitor chooses)", ""),
                 self.share_row("Sign video", "sign"),
                 self.share_row("Audio", "audio"),
                 self.share_row("Picture guide", "picture"),
                 self.share_row("Captions", "captions"),
                 self.share_row("Text", "text"),
+                Text("Until a public address is saved, these links work "
+                     "only on this computer.", variant="caption",
+                     visible=not self.address_public),
                 Row(
                     Image(f"{store.cloud_api}/qr.png?url="
-                          f"{store.visit_base}/join/{self.code}",
+                          f"{self.public_address}/join/{self.code}",
                           alt=f"QR code for the join link of {self.code}",
                           width=160, height=160, fit="contain", lazy=False),
                     Expanded(Text("QR code for the plain join link. Print it "
@@ -691,6 +802,7 @@ class LivePage(App):
                                   "VisitX cloud running to appear.",
                                   variant="muted")),
                     gap=16, align="center",
+                    visible=self.address_public,
                 ),
                 gap=16,
             ),
