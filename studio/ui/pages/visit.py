@@ -337,6 +337,7 @@ class VisitPage(App):
                         gap=16,
                     ),
                     variant="card", padding=24,
+                    style={"@compact": {"padding": "var(--space-md)"}},
                 ),
                 self.reply_cards(),
                 gap=24,
@@ -433,6 +434,7 @@ class VisitPage(App):
                 gap=16,
             ),
             variant="card", padding=24,
+            style={"@compact": {"padding": "var(--space-md)"}},
         )
 
     def card_button(self, card_id, label):
