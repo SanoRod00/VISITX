@@ -53,6 +53,21 @@ class DevelopmentSignIn(BaseModel):
     role: str
 
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def relative_media(url: str) -> str:
+    """A file this cloud serves under /media/, named by this computer's own
+    address (https://localhost:8787/media/<key>.mp4), as the path alone
+    (/media/<key>.mp4). A phone resolves the path against whatever address
+    it opened, such as a tunnel's. Any other URL is returned unchanged."""
+    parts = urlsplit(url)
+    if (parts.scheme in ("http", "https") and (parts.hostname or "") in LOCAL_HOSTS
+            and parts.path.startswith("/media/")):
+        return parts.path + (f"?{parts.query}" if parts.query else "")
+    return url
+
+
 class Media(BaseModel):
     url: str = Field(min_length=1, max_length=2000)
     bytes: int | None = Field(default=0, ge=0)
@@ -60,9 +75,10 @@ class Media(BaseModel):
     @field_validator("url")
     @classmethod
     def web_url(cls, value: str) -> str:
-        if not (value.startswith("https://") or value.startswith("http://")):
-            raise ValueError("must be an http or https URL")
-        return value
+        value = relative_media(value)
+        if value.startswith("/media/") or value.startswith("https://")                 or value.startswith("http://"):
+            return value
+        raise ValueError("must be an http or https URL, or a /media/ path")
 
 
 def for_visitors(text: str) -> str:
@@ -265,7 +281,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise Problem(404, "tour-not-found", "This tour is not published.")
         return {"stops": {
             stop["ref"]: {
-                fmt: {"url": item["url"], "exists": media_file_state(item["url"])}
+                fmt: {"url": relative_media(item["url"]),
+                      "exists": media_file_state(item["url"])}
                 for fmt, item in stop.get("media", {}).items()
             }
             for stop in stops
@@ -389,6 +406,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                       body.cardId, text, idempotency_key or uuid.uuid4().hex)
         return {"id": reply_id}
 
+    def visitor_media(public_tour: dict | None) -> dict | None:
+        """Media URLs as phones need them: a tour published before paths
+        were kept may still name https://localhost:8787/media/..."""
+        if public_tour is not None:
+            for stop in public_tour["stops"]:
+                for item in stop.get("media", {}).values():
+                    item["url"] = relative_media(item["url"])
+        return public_tour
+
     @application.get("/api/v1/qr.png")
     async def join_qr(request: Request, url: str = Query(max_length=400)) -> Response:
         """A QR code (PNG) for a VisitX join link, for the Studio's Share
@@ -405,7 +431,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.get("/api/v1/tours/{join_code}")
     async def tour(join_code: str) -> JSONResponse:
-        public_tour = database.public_tour(join_code)
+        public_tour = visitor_media(database.public_tour(join_code))
         if public_tour is None:
             return problem(404, "tour-not-found")
         if public_tour["live"] is not None:
@@ -417,7 +443,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def pack(join_code: str, format: str) -> JSONResponse:
         if format not in FORMATS:
             return problem(422, "format-invalid")
-        public_tour = database.public_tour(join_code)
+        public_tour = visitor_media(database.public_tour(join_code))
         if public_tour is None:
             return problem(404, "tour-not-found")
         files = []

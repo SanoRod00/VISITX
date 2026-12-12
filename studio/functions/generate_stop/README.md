@@ -15,8 +15,9 @@ Use Workpeg's Function environment configuration for non-secret values:
   current `visitx-stops` schema does not include that column, so add it only
   with a separately approved Studio data/UI change before selecting `upload`.
 - `TTS_PROVIDER=mock` and `TTS_VOICE=mock-en-US`.
-- `MEDIA_BASE_URL=https://media.example/...` for public, content-addressed
-  media URLs in non-dry runs.
+- `MEDIA_BASE_URL=/media` for the VisitX cloud's own media: a path, so phones
+  resolve it against whatever address they opened (a tunnel). An absolute
+  `https://media.example/...` works for media hosted elsewhere.
 
 Never commit API keys. A future external provider must read its credential
 from the Function environment or use `workpeg.vault` inside the Function.

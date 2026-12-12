@@ -145,7 +145,7 @@ class StopsPage(App):
             for stop_ref in got["stops"]:
                 sign = got["stops"][stop_ref].get("sign", None)
                 if sign is not None and sign.get("exists", None) != False:
-                    play[stop_ref] = sign["url"]
+                    play[stop_ref] = self.from_cloud(sign["url"])
             self.sign_play = play
             self.media_checked = True
             self.media_note = ""
@@ -173,6 +173,16 @@ class StopsPage(App):
             else:
                 self.media_note = ("The sign videos could not be checked "
                                    f"({e.status}): {e.message}")
+
+    def from_cloud(self, url):
+        """A media path (/media/<key>.mp4), as phones get it, made into a
+        URL this page can play: on the cloud at store.cloud_api."""
+        if url[:1] != "/":
+            return url
+        api = store.cloud_api
+        if len(api) > 7 and api[len(api) - 7:] == "/api/v1":
+            return api[:len(api) - 7] + url
+        return api + url
 
     async def retry(self):
         self.loading = True

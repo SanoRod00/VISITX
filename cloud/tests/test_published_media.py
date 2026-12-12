@@ -30,7 +30,7 @@ def test_media_exists(tmp_path):
         got = client.get(url, headers=studio).json()["stops"]
         # tour_body lists stops 3, 1, 2; the cloud keys them by ref.
         assert got["museum-highlights-3"]["sign"] == {
-            "url": "https://localhost:8787/media/abc.mp4", "exists": True}
+            "url": "/media/abc.mp4", "exists": True}
         assert got["museum-highlights-1"]["sign"]["exists"] is False
         assert got["museum-highlights-2"]["sign"]["exists"] is False      # no ../ escape
         assert got["museum-highlights-1"]["audio"]["exists"] is False      # /media/audio/1.mp3

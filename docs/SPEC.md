@@ -142,10 +142,13 @@ show or speak a stop. Text with neither is unchanged, so its cache keys stay the
 Visitor formats: `sign`, `audio`, `picture`, `captions`, `text`. Captions and text need no
 media file: they are built from `text` and `simpleText`.
 
-**Media for the demo is served from our own origin under `/media/`.** The Function writes
-media URLs as `https://<NGROK_DOMAIN>/media/<format>/<cache_hash>.<ext>` (its
-`MEDIA_BASE_URL` is `https://<NGROK_DOMAIN>/media`), and the same process that serves the
-visit site serves `/media/*` as static files. So the visit site's Content-Security-Policy
+**Media for the demo is served from our own origin under `/media/`, named by path.** A
+media URL is the path alone, `/media/<key>.<ext>` (the Function's `MEDIA_BASE_URL` is
+`/media`; Setup writes the same), so each phone resolves it against the address it opened,
+such as a tunnel's, and no code changes when that address does. The cloud also turns a
+published `http(s)://localhost|127.0.0.1|[::1]…/media/…` URL into its path, when it is
+published and when it is read. The Studio plays a path from `store.cloud_api`'s origin. The
+same process that serves the visit site serves `/media/*` as static files. So the visit site's Content-Security-Policy
 needs no other host for media (`media-src 'self'; img-src 'self'`). The cloud only stores the
 URLs the Studio publishes; it never fetches or generates media.
 

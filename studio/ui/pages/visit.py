@@ -138,6 +138,10 @@ class VisitPage(App):
                 url = md.get("url", "")
                 if url is None:
                     url = ""
+                if url[:1] == "/":
+                    # A path on the cloud (/media/...): reach it at
+                    # store.cloud_api's origin.
+                    url = self.cloud_origin() + url
                 if md.get("format", "") == "sign" and url != "":
                     signs[md.get("stop_id", "")] = url
                 elif (md.get("format", "") == "audio" and url != ""
@@ -146,6 +150,12 @@ class VisitPage(App):
                     audios[md.get("stop_id", "")] = url
         self.signs = signs
         self.audios = audios
+
+    def cloud_origin(self):
+        api = store.cloud_api
+        if len(api) > 7 and api[len(api) - 7:] == "/api/v1":
+            return api[:len(api) - 7]
+        return api
 
     async def load_session(self):
         sessions = await workpeg.get_rows(self.t_sessions, limit=ROW_WINDOW)

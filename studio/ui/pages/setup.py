@@ -866,7 +866,7 @@ class SetupPage(App):
     async def make_ready(self, tour_ref, with_sign):
         """Mock media rows for each stop of one demo tour, then status
         ready. Safe to press twice: a media row whose ref exists only has
-        its url brought in line with store.cloud_api, and a stop that is
+        its url brought in line with media_base(), and a stop that is
         ready is written ready again. with_sign: point sign at the real
         clip in cloud/media (DEMO1 only)."""
         if self.working or self.readying:
@@ -917,8 +917,8 @@ class SetupPage(App):
                                 await workpeg.update_row(
                                     self.t_media, m["id"], {"data": row})
                     elif row["ref"] in have:
-                        # Same file, maybe an older cloud address: keep
-                        # the url in step with store.cloud_api.
+                        # Same file, maybe an older absolute URL: keep
+                        # the url in step with media_base().
                         for m in media:
                             if (m["data"].get("ref", "") == row["ref"]
                                     and m["data"].get("url", "")
@@ -978,12 +978,11 @@ class SetupPage(App):
         await workpeg.update_row(self.t_tours, tour["id"], {"data": data})
 
     def media_base(self):
-        """Where the cloud serves /media: the cloud's origin. The Function's
-        MEDIA_BASE_URL is the same place (docs/SPEC.md, media)."""
-        api = store.cloud_api
-        if len(api) > 7 and api[len(api) - 7:] == "/api/v1":
-            return api[:len(api) - 7] + "/media"
-        return api + "/media"
+        """Where the cloud serves media, as a path: /media/<key>.mp4 is
+        resolved by each phone against the address it opened (a tunnel),
+        and by the Studio against store.cloud_api. The Function's
+        MEDIA_BASE_URL is the same "/media" (docs/SPEC.md, media)."""
+        return "/media"
 
     def mock_media(self, stop, base, language, with_sign):
         """One stop's media rows: sign for the real demo clip (with_sign),
