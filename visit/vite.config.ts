@@ -78,6 +78,20 @@ export default defineConfig({
               },
             },
           },
+          {
+            // The Picture guide's photos (public/picture-guide/): cached the
+            // first time a phone shows them, so the guide works offline after.
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith("/picture-guide/") && url.pathname.endsWith(".jpg"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "visitx-picture-guide",
+              expiration: {
+                maxEntries: 40,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+            },
+          },
         ],
       },
     }),
