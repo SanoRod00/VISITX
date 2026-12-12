@@ -87,3 +87,20 @@ def test_tunnel_listener(ports):
                       json={"position": 2}, headers=studio).status_code == 200
     reader.join(timeout=10)
     assert names == ["hello", "cue"]
+
+
+def test_connection_resets_are_quiet_and_other_errors_are_not():
+    from app.serve import quiet_resets
+
+    seen = []
+
+    class Loop:
+        def default_exception_handler(self, context):
+            seen.append(context["exception"])
+
+    loop = Loop()
+    quiet_resets(loop, {"message": "callback", "exception": ConnectionResetError(10054, "reset")})
+    quiet_resets(loop, {"message": "callback", "exception": ConnectionAbortedError()})
+    other = RuntimeError("real problem")
+    quiet_resets(loop, {"message": "callback", "exception": other})
+    assert seen == [other]
