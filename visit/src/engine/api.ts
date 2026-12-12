@@ -4,7 +4,7 @@ import { ApiProblem, type LiveState, type Tour } from "./types.ts";
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
 
 /** "/api/v1" on the visit site's own origin unless VITE_VISITX_API says otherwise. */
-export const DEFAULT_API = env?.VITE_VISITX_API ?? "/api/v1";
+export const DEFAULT_API = env?.VITE_VISITX_API || "/api/v1"; // empty means unset
 
 /**
  * Sent with every request to the cloud. A free ngrok tunnel answers a

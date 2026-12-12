@@ -1,11 +1,10 @@
-import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa"; // [Sano] needs vite-plugin-pwa in package.json
 
-// MERGE NOTE (docs/INTEGRATION.md): Teta's branch has a minimal config
-// (react() only). Keep her plugins and add every block marked [Sano]: the
-// /api proxy, the extra pages audio.html and visit.html, and the service
-// worker. Nothing else here is Sano's.
+// Merged: Teta's react() plus every block marked [Sano] (the /api and
+// /media proxy, the pages audio.html and visit.html, the service worker).
+// docs/INTEGRATION.md.
 export default defineConfig({
   // [Sano] Development: the cloud runs on https://localhost:8787 (cloud/dev.ps1);
   // proxy it so the visit site keeps one origin, as it has in production
