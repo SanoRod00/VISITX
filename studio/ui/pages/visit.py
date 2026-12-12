@@ -20,7 +20,8 @@ state.
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Expanded, Text,
     Button, Icon, Select, StatusBanner, Video, Audio, dates, on_table_change,
-    query, route, set_title, store, toast, workpeg,
+    query, route, set_title,
+    Theme, set_color_scheme, set_theme, store, toast, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -66,6 +67,10 @@ class VisitPage(App):
             self.format = wanted
         store.page_title = "Visit"
         set_title("Visit")
+        # [Sano] The Live page paints the GuideLive forest theme, and set_theme
+        # is app-wide, so each page puts the Studio's own theme back.
+        set_theme(Theme(primary="#F2A541", primary_fg="#0B2A20", radius="12px"))
+        set_color_scheme("system")
         on_table_change(self.changed)      # register BEFORE the first await
         await self.load()
         try:
@@ -423,7 +428,7 @@ class VisitPage(App):
                     self.card_button("yes", "Yes"),
                     self.card_button("no", "No"),
                     self.card_button("repeat", "Please repeat"),
-                    self.card_button("write", "Please write it down"),
+                    self.card_button("write-down", "Please write it down"),
                     self.card_button("need-break", "I need a break"),
                     self.card_button("toilet", "Where is the toilet?"),
                     self.card_button("question", "I have a question"),

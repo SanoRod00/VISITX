@@ -17,7 +17,8 @@ sign-in is the Live page's (dev sign-in, token in page memory only).
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Expanded, SizedBox,
     Text, Button, Progress, biz_url, clock, http, navigate, on_table_change,
-    route, set_interval, set_title, store, workpeg,
+    route, set_interval, set_title,
+    Theme, set_color_scheme, set_theme, store, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader, StatCard
@@ -64,6 +65,10 @@ class ImpactPage(App):
         self.business_id = route.business_id  # capture BEFORE the first await
         store.page_title = "Impact"
         set_title("Impact")
+        # [Sano] The Live page paints the GuideLive forest theme, and set_theme
+        # is app-wide, so each page puts the Studio's own theme back.
+        set_theme(Theme(primary="#F2A541", primary_fg="#0B2A20", radius="12px"))
+        set_color_scheme("system")
         on_table_change(self.changed)      # register BEFORE the first await
         set_interval(self.count_visitors, COUNT_EVERY)
         set_interval(self.keep_signed_in, SIGN_IN_EVERY)

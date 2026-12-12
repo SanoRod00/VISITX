@@ -25,7 +25,7 @@ const CARDS = [
   { id: "yes", label: "Yes" },
   { id: "no", label: "No" },
   { id: "repeat", label: "Please repeat" },
-  { id: "write", label: "Please write it down" },
+  { id: "write-down", label: "Please write it down" },
   { id: "need-break", label: "I need a break" },
   { id: "toilet", label: "Where is the toilet?" },
   { id: "question", label: "I have a question" },

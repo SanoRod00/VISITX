@@ -23,9 +23,9 @@ row's guide_token column is unused and stays "pending".
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Expanded, Text,
     Accordion, AccordionItem, Button, Icon, Image, Input, Modal, Tag,
-    TextArea, TextInput, Select, StatusBanner, biz_url, clock, copy, dates,
-    http, navigate, on_table_change, route, set_interval, set_title, store,
-    toast, viewport, workpeg,
+    TextArea, TextInput, Select, StatusBanner, Theme, Wrap, biz_url, clock, copy,
+    dates, http, navigate, on_table_change, route, set_color_scheme,
+    set_interval, set_theme, set_title, store, toast, viewport, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -93,6 +93,10 @@ class LivePage(App):
     next_title = State("")     # the stop after this one, "" at the last
     joined_count = State(0)    # phones following the live session
     visitor_lines = State([])  # "2 on Sign video", ... for the Visitors card
+    # Phones per format, for the tags under the count (GuideLive artboard).
+    format_counts = State({"sign": 0, "audio": 0, "picture": 0,
+                           "captions": 0, "text": 0})
+    choosing = State(0)        # joined, no format picked yet
     visitors_note = State("")  # why the count could not be read
     counting = State(False)
     replies = State([])        # [{label, at}], newest first
@@ -129,6 +133,14 @@ class LivePage(App):
         self.business_id = route.business_id  # capture BEFORE the first await
         store.page_title = "Live tour"
         set_title("Live tour")
+        # The GuideLive artboard: dark forest page, cream text, amber Next.
+        # set_theme is app-wide, so every other page puts the Studio's own
+        # theme back in its on_mount (main.py's Theme, system scheme).
+        set_color_scheme("dark")
+        set_theme(Theme(primary="#F2A541", primary_fg="#0B2A20",
+                        page="#0B2A20", bg="#0B2A20", surface="#12342A",
+                        sidebar="#0B2A20", fg="#FBF7EF", muted="#B9CEC3",
+                        border="#2E5A4B", radius="12px"))
         on_table_change(self.changed)      # register BEFORE the first await
         set_interval(self.collect, COLLECT_EVERY)
         set_interval(self.keep_signed_in, SIGN_IN_EVERY)
@@ -237,6 +249,9 @@ class LivePage(App):
         if self.session_id == 0:
             self.joined_count = 0
             self.visitor_lines = []
+            self.format_counts = {"sign": 0, "audio": 0, "picture": 0,
+                                  "captions": 0, "text": 0}
+            self.choosing = 0
             self.visitors_note = ""
 
     async def load_replies(self):
@@ -249,11 +264,15 @@ class LivePage(App):
                 if r["data"]["session_id"] == self.session["ref"]]
         # Newest on top: Workpeg row ids grow with each new row.
         ids = sorted([r["id"] for r in mine])[::-1]
+        # The words on the visitor's card (visit/src/screens/ReplyScreen.tsx,
+        # and the audio guide's three), so guide and visitor read the same.
+        # "write" is the card's old id, still in older rows.
         labels = {
             "yes": "Yes", "no": "No", "repeat": "Please repeat",
+            "write-down": "Please write it down",
             "write": "Please write it down", "need-break": "I need a break",
             "toilet": "Where is the toilet?",
-            "question": "I have a question", "help": "I need help",
+            "question": "I have a question", "help": "Help",
             "help-moving": "I need help moving",
             "describe-again": "Please describe again",
             "can-touch": "Can I touch it?",
@@ -774,6 +793,14 @@ class LivePage(App):
                 lines.append(f"{count - named} choosing a format")
             self.joined_count = count
             self.visitor_lines = lines
+            self.format_counts = {
+                "sign": formats.get("sign", 0),
+                "audio": formats.get("audio", 0),
+                "picture": formats.get("picture", 0),
+                "captions": formats.get("captions", 0),
+                "text": formats.get("text", 0),
+            }
+            self.choosing = count - named if count - named > 0 else 0
             self.visitors_note = ""
         except Exception as e:
             if e.status == 401:
@@ -969,8 +996,8 @@ class LivePage(App):
 
     def visitors_headline(self):
         if self.joined_count == 1:
-            return "1 phone connected"
-        return f"{self.joined_count} phones connected"
+            return "1 visitor"
+        return f"{self.joined_count} visitors"
 
     def tour_picker(self):
         return Select(options=self.tour_options, value=self.code,
@@ -1007,12 +1034,15 @@ class LivePage(App):
         elif self.session_id != 0:
             # While live the guide needs Next and Back first, above the QR,
             # most of all on a phone.
+            # GuideLive order: the stop with Next and Back, then the QR and
+            # join code, visitors, replies; the tour picker; then captions,
+            # Alert and End tour at the bottom.
             return Column(
                 self.guide_section(),
-                self.tour_section(),
                 self.invite_section(),
                 self.visitors_section(),
                 self.replies_section(),
+                self.tour_section(),
                 self.end_section(),
                 gap=24,
             )
@@ -1135,14 +1165,6 @@ class LivePage(App):
                 Text("Last stop", variant="muted",
                      visible=self.next_title == ""),
                 self.nav_row(),
-                Row(
-                    Expanded(self.captions_open_button()),
-                    Expanded(Button("Alert", variant="outline-gray",
-                                    error=True, size="lg",
-                                    icon="alert-triangle", full_width=True,
-                                    on_click=self.ask_alert)),
-                    gap=16, align="center",
-                ),
                 # The newest reply, where the guide looks all tour.
                 Row(
                     Icon("message-circle"),
@@ -1188,7 +1210,26 @@ class LivePage(App):
                     Text(self.visitors_headline(), variant="heading"),
                     gap=8, align="center",
                 ),
-                *[Text(line, variant="heading") for line in self.visitor_lines],
+                # One tag per format in use, in the formats' own colours;
+                # the words carry the meaning, the colour only helps.
+                Wrap(
+                    Tag(f"{self.format_counts['sign']} sign", tone="purple",
+                        visible=self.format_counts["sign"] > 0),
+                    Tag(f"{self.format_counts['audio']} audio", tone="info",
+                        visible=self.format_counts["audio"] > 0),
+                    Tag(f"{self.format_counts['picture']} picture",
+                        tone="success",
+                        visible=self.format_counts["picture"] > 0),
+                    Tag(f"{self.format_counts['captions']} captions",
+                        tone="orange",
+                        visible=self.format_counts["captions"] > 0),
+                    Tag(f"{self.format_counts['text']} text", tone="neutral",
+                        visible=self.format_counts["text"] > 0),
+                    spacing=8, run_spacing=8,
+                    visible=self.joined_count > 0,
+                ),
+                Text(f"{self.choosing} choosing a format", variant="muted",
+                     visible=self.choosing > 0),
                 Text("Phones appear here when visitors open a join link.",
                      variant="muted", visible=self.joined_count == 0),
                 Text(self.visitors_note, tone="warning",
@@ -1218,12 +1259,22 @@ class LivePage(App):
             visible=self.session_id != 0,
         )
 
-    # 6. End tour, with a confirmation.
+    # 6. At the bottom, as on the GuideLive artboard: Speak to captions,
+    # then Alert and End tour, each asking before it acts.
     def end_section(self):
-        return Row(
-            Spacer(),
-            Button("End tour", variant="outline-gray", error=True, size="lg",
-                   icon="player-stop", on_click=self.ask_end),
+        return Column(
+            Row(Expanded(self.captions_open_button())),
+            Row(
+                Expanded(Button("Alert", variant="outline-gray",
+                                error=True, size="lg",
+                                icon="alert-triangle", full_width=True,
+                                on_click=self.ask_alert)),
+                Expanded(Button("End tour", variant="outline-gray",
+                                error=True, size="lg", icon="player-stop",
+                                full_width=True, on_click=self.ask_end)),
+                gap=16, align="center",
+            ),
+            gap=16,
             visible=self.session_id != 0,
         )
 

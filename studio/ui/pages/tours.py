@@ -4,7 +4,8 @@ review. Tables are created on the Setup page, never here."""
 from workpeg.ui import (
     App, State, Padding, Column, Row, Spacer, Container, Text, Button, Table,
     TableHeader, TableRow, TableCell, biz_url, navigate, on_table_change,
-    set_title, store, viewport, workpeg,
+    set_title,
+    Theme, set_color_scheme, set_theme, store, viewport, workpeg,
 )
 
 from components import EmptyState, ErrorState, LoadingState, PageHeader
@@ -30,6 +31,10 @@ class ToursPage(App):
     async def on_mount(self):
         store.page_title = "Tours"
         set_title("Tours")
+        # [Sano] The Live page paints the GuideLive forest theme, and set_theme
+        # is app-wide, so each page puts the Studio's own theme back.
+        set_theme(Theme(primary="#F2A541", primary_fg="#0B2A20", radius="12px"))
+        set_color_scheme("system")
         on_table_change(self.changed)      # register BEFORE the first await
         await self.load()
 
