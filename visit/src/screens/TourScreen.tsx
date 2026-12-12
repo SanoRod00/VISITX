@@ -8,6 +8,7 @@ import type { ConnectionStatus } from '../types';
 import { AudioView } from './tour/AudioView';
 import { CaptionsView } from './tour/CaptionsView';
 import { PictureView } from './tour/PictureView';
+import { pictureCount } from './tour/pictureGuide';
 import { SignView } from './tour/SignView';
 import { TextView } from './tour/TextView';
 
@@ -36,6 +37,14 @@ export function TourScreen() {
   const firstStop = useRef(true);
   // Set while leaving, so the not-started guard below doesn't send the visitor to Join instead.
   const [leaving, setLeaving] = useState(false);
+  // Picture guide only: which of the stop's pictures is showing.
+  const [picture, setPicture] = useState({ position: tour.position, index: 0 });
+  const [seenPosition, setSeenPosition] = useState(tour.position);
+  // A stop change from outside (the guide, a rail tap) always starts at its first picture.
+  if (seenPosition !== tour.position) {
+    setSeenPosition(tour.position);
+    if (picture.position !== tour.position) setPicture({ position: tour.position, index: 0 });
+  }
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -52,6 +61,8 @@ export function TourScreen() {
       firstStop.current = false;
       return;
     }
+    // The picture guide has its own crossfade.
+    if (stageRef.current?.querySelector('.tour-media-picture')) return;
     const calmNow = document.documentElement.dataset.calm === 'true';
     if (calmNow || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     stageRef.current?.querySelectorAll('.tour-media, .tour-card').forEach((el) =>
@@ -78,6 +89,27 @@ export function TourScreen() {
     tour.goTo(position);
   };
   const step = (delta: number) => jumpTo(tour.position + delta);
+
+  // Picture guide: Next and Back go through the stop's pictures before the stop changes.
+  // Moving between pictures of the same stop leaves Follow the guide on.
+  const pictureIndex = picture.position === tour.position ? picture.index : 0;
+  const pictures = pictureCount(tour.position);
+  const pictureStep = (delta: number) => {
+    const index = pictureIndex + delta;
+    if (index >= 0 && index < pictures) {
+      setPicture({ position: tour.position, index });
+      return;
+    }
+    const target = tour.position + delta;
+    if (target < 1 || target > total) return;
+    setPicture({ position: target, index: delta < 0 ? pictureCount(target) - 1 : 0 });
+    jumpTo(target);
+  };
+  const isPicture = format === 'picture';
+  const backDisabled = isPicture ? tour.position <= 1 && pictureIndex === 0 : tour.position <= 1;
+  const nextDisabled = isPicture
+    ? tour.position >= total && pictureIndex >= pictures - 1
+    : tour.position >= total;
 
   // V9 is where a visit ends; the downloaded trip pack stays on the phone.
   const leaveTour = () => {
@@ -183,7 +215,17 @@ export function TourScreen() {
               <>
                 {format === 'sign' && <SignView stop={stop} meta={meta} upNext={upNext} />}
                 {format === 'audio' && <AudioView stop={stop} meta={meta} upNext={upNext} />}
-                {format === 'picture' && <PictureView stop={stop} meta={meta} upNext={upNext} />}
+                {format === 'picture' && (
+                  <PictureView
+                    stop={stop}
+                    meta={meta}
+                    upNext={upNext}
+                    pictureIndex={pictureIndex}
+                    stopCount={total}
+                    onNext={() => !nextDisabled && pictureStep(1)}
+                    onBack={() => !backDisabled && pictureStep(-1)}
+                  />
+                )}
                 {format === 'captions' && <CaptionsView stop={stop} meta={meta} upNext={upNext} />}
                 {format === 'text' && <TextView stop={stop} meta={meta} upNext={upNext} />}
               </>
@@ -210,7 +252,11 @@ export function TourScreen() {
                 </span>
               </label>
               <div className="tour-buttons">
-                <button className="tour-nav tour-nav-back" onClick={() => step(-1)} disabled={tour.position <= 1}>
+                <button
+                  className="tour-nav tour-nav-back"
+                  onClick={() => (isPicture ? pictureStep(-1) : step(-1))}
+                  disabled={backDisabled}
+                >
                   <ChevronLeft aria-hidden="true" size={18} strokeWidth={2.2} />
                   Back
                 </button>
@@ -218,7 +264,11 @@ export function TourScreen() {
                   <MessageSquare aria-hidden="true" size={18} strokeWidth={2.2} />
                   Reply
                 </Link>
-                <button className="tour-nav tour-nav-next" onClick={() => step(1)} disabled={tour.position >= total}>
+                <button
+                  className="tour-nav tour-nav-next"
+                  onClick={() => (isPicture ? pictureStep(1) : step(1))}
+                  disabled={nextDisabled}
+                >
                   Next
                   <ChevronRight aria-hidden="true" size={18} strokeWidth={2.2} />
                 </button>
