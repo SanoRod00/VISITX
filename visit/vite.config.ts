@@ -13,14 +13,16 @@ export default defineConfig({
       "/media": { target: "https://localhost:8787", secure: false },
     },
   },
-  // Two pages: the app (index.html) and the audio guide on its own
-  // (audio.html?code=DEMO1, src/audio/page.tsx).
+  // Three pages: the app (index.html), the audio guide on its own
+  // (audio.html?code=DEMO1, src/audio/page.tsx) and the fallback visitor
+  // page (visit.html?code=DEMO1&format=sign, src/visitor/page.tsx).
   build: {
     rollupOptions: {
       input: {
         // Relative to visit/, where npm run build runs.
         main: "index.html",
         audio: "audio.html",
+        visit: "visit.html",
       },
     },
   },
@@ -39,9 +41,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg}"],
-        // Navigations fall back to the app's index.html, except the audio
-        // guide's own page and the cloud's routes.
-        navigateFallbackDenylist: [/^\/audio\.html/, /^\/api\//, /^\/media\//],
+        // Navigations fall back to the app's index.html, except the pages
+        // of their own and the cloud's routes.
+        navigateFallbackDenylist: [/^\/audio\.html/, /^\/visit\.html/, /^\/api\//, /^\/media\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith("/media/"),
