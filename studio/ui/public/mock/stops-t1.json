@@ -1,0 +1,119 @@
+{
+  "tour": {
+    "id": "t1",
+    "title": "Gorilla trek briefing",
+    "venue": "Volcanoes demo",
+    "signLanguage": "asl",
+    "joinCode": "GOR1"
+  },
+  "stops": [
+    {
+      "id": "s1",
+      "position": 1,
+      "title": "Welcome and today’s plan",
+      "text": "Welcome to Volcanoes National Park. Today we walk for about one hour to reach a gorilla family. We spend one hour with them, then walk back together.",
+      "simpleText": "We walk to the gorillas. We stay one hour. Then we walk back.",
+      "markerId": 1,
+      "status": "ready",
+      "media": {
+        "sign": {
+          "url": "/mock/media/sign-s1.mp4",
+          "bytes": 812000
+        },
+        "audio": {
+          "url": "",
+          "bytes": 96000
+        },
+        "picture": {
+          "url": "",
+          "steps": [
+            "We walk together",
+            "About one hour",
+            "Then we meet the gorillas"
+          ]
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "position": 2,
+      "title": "Stay 7 metres away",
+      "text": "Always stay at least seven metres from the gorillas. If a gorilla comes closer, slowly step back. Never touch them.",
+      "simpleText": "Stay far from the gorillas. Seven metres.",
+      "markerId": 2,
+      "status": "ready",
+      "media": {
+        "sign": {
+          "url": "/mock/media/sign-s2.mp4",
+          "bytes": 790000
+        },
+        "audio": {
+          "url": "",
+          "bytes": 88000
+        },
+        "picture": {
+          "url": "",
+          "steps": [
+            "Stand back",
+            "Seven metres",
+            "Stay calm"
+          ]
+        }
+      }
+    },
+    {
+      "id": "s3",
+      "position": 3,
+      "title": "How to behave near the gorillas",
+      "text": "Speak quietly and move slowly. Do not point or stare into their eyes. If a gorilla charges, crouch down, look away and stay still. The ranger will guide you.",
+      "simpleText": "Be quiet. Move slowly. If a gorilla runs at you, crouch and stay still.",
+      "markerId": 3,
+      "status": "ready",
+      "media": {
+        "sign": {
+          "url": "/mock/media/sign-s3.mp4",
+          "bytes": 905000
+        },
+        "audio": {
+          "url": "",
+          "bytes": 101000
+        },
+        "picture": {
+          "url": "",
+          "steps": [
+            "Speak softly",
+            "Move slowly",
+            "Crouch and look away"
+          ]
+        }
+      }
+    },
+    {
+      "id": "s4",
+      "position": 4,
+      "title": "Photos, noise and health",
+      "text": "Photos are allowed without flash. Keep your phone on silent. If you feel sick or have a cold, tell the ranger now, because gorillas can catch human illnesses.",
+      "simpleText": "Photos are OK. No flash. Phone on silent. Tell the ranger if you feel sick.",
+      "markerId": 4,
+      "status": "ready",
+      "media": {
+        "sign": {
+          "url": "/mock/media/sign-s4.mp4",
+          "bytes": 840000
+        },
+        "audio": {
+          "url": "",
+          "bytes": 92000
+        },
+        "picture": {
+          "url": "",
+          "steps": [
+            "Photos without flash",
+            "Phone on silent",
+            "Feeling sick? Tell the ranger"
+          ]
+        }
+      }
+    }
+  ]
+}
