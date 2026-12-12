@@ -15,6 +15,7 @@ from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Spacer, Container, Expanded,
     Text, Button, Input, TextInput, TextArea, Video, biz_url, clock,
     codec, http, navigate, on_table_change, route, set_interval, set_title,
+    Theme, set_color_scheme, set_theme,
     store, toast, viewport, workpeg,
 )
 
@@ -80,6 +81,10 @@ class StopsPage(App):
         self.business_id = route.business_id
         store.page_title = "Stops"
         set_title("Stops")
+        # [Sano] The Live page paints the GuideLive forest theme, and set_theme
+        # is app-wide, so each page puts the Studio's own theme back.
+        set_theme(Theme(primary="#F2A541", primary_fg="#0B2A20", radius="12px"))
+        set_color_scheme("system")
         on_table_change(self.changed)      # register BEFORE the first await
         set_interval(self.keep_signed_in, SIGN_IN_EVERY)
         await self.load()

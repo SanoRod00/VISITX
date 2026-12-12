@@ -7,7 +7,7 @@ anything.
 """
 from workpeg.ui import (
     App, Router, Route, Shell, State, Store, Padding, Button, Authenticated,
-    cookie, navigate, reload, workpeg,
+    Theme, cookie, navigate, reload, workpeg,
 )
 
 from app_shell import AppShell
@@ -80,6 +80,9 @@ class Main(Router):
     # Where visitors open VisitX (the base of every share link and the QR
     # code) is not here: staff paste the public tunnel address on the Live
     # page, because phones cannot open localhost.
+    # The brand: amber primary on dark-forest text, as in docs/design. The
+    # Live page swaps in the full GuideLive forest palette while it is open.
+    theme = Theme(primary="#F2A541", primary_fg="#0B2A20", radius="12px")
     store = Store(business="", page_title="",
                   cloud_api="https://localhost:8787/api/v1")
     routes = [

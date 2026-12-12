@@ -12,7 +12,8 @@ on the Stops page.
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Container, Expanded, Text,
     Button, Icon, Image, Video, Audio, biz_url, navigate, on_table_change,
-    route, set_title, store, workpeg,
+    route, set_title,
+    Theme, set_color_scheme, set_theme, store, workpeg,
 )
 
 from components import (
@@ -49,6 +50,10 @@ class PreviewPage(App):
         self.stop_ref = route.stop
         store.page_title = "Stop preview"
         set_title("Stop preview")
+        # [Sano] The Live page paints the GuideLive forest theme, and set_theme
+        # is app-wide, so each page puts the Studio's own theme back.
+        set_theme(Theme(primary="#F2A541", primary_fg="#0B2A20", radius="12px"))
+        set_color_scheme("system")
         on_table_change(self.changed)      # register BEFORE the first await
         await self.load()
 
