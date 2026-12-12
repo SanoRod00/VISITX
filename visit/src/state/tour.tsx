@@ -27,7 +27,7 @@ type TourContextValue = {
 const TourContext = createContext<TourContextValue | null>(null);
 
 export function TourProvider({ children }: { children: ReactNode }) {
-  const { calm, soundAlerts } = useSettings();
+  const { calm, soundAlerts, format } = useSettings();
   const announce = useAnnounce();
 
   const [joinCode, setJoinCode] = useState('');
@@ -86,12 +86,12 @@ export function TourProvider({ children }: { children: ReactNode }) {
         if ('vibrate' in navigator) navigator.vibrate(400);
       },
       onEnd: () => setEnded(true),
-    });
+    }, { format }); // [Sano] the guide's Live page counts phones by format
 
     return leave;
     // announceStop only reads refs, so it doesn't need to restart the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, data]);
+  }, [started, data, format]);
 
   useEffect(() => {
     if (!started || !soundAlerts) return;

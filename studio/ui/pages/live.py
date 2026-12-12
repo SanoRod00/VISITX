@@ -1,6 +1,7 @@
 """Live tour (/live): the guide's screen for one tour, picked by join code
-(DEMO1 by default; HACK1 is the second demo tour). The join code, the share
-links and the QR code follow the picked tour.
+(DEMO1 by default; HACK1 and GOR1 are the other demo tours). The picker
+lists every tour with a join code, so a tour appears once Setup loads it.
+The join code, the share links and the QR code follow the picked tour.
 
 "Start tour" adds a sessions row. Next and Back move current_position on
 that row. Every change is saved in Workpeg first (the record), then sent to
@@ -880,7 +881,8 @@ class LivePage(App):
                 self.tour_picker(),
                 EmptyState(
                     "map-2", "This tour is not loaded",
-                    "Load the demo tours (DEMO1, HACK1) on the Setup page.",
+                    "Load the demo tours (DEMO1, HACK1, GOR1) on the Setup "
+                    "page.",
                     Button("Go to Setup", on_click=self.open_setup),
                 ),
                 gap=24,

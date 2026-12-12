@@ -140,8 +140,15 @@ const STATUS: Record<LinkStatus, ConnectionStatus> = {
   offline: "offline",
 };
 
-/** Follows the live tour. sessionId is the join code (TourResponse.sessionId). */
-export function joinSession(sessionId: string, handlers: SessionHandlers): () => void {
+/**
+ * Follows the live tour. sessionId is the join code (TourResponse.sessionId).
+ * format: the visitor's format, so the guide's Live page counts phones by it.
+ */
+export function joinSession(
+  sessionId: string,
+  handlers: SessionHandlers,
+  options: { format?: Format | null } = {},
+): () => void {
   const session = joinLive(sessionId, {
     onHello: (state) => handlers.onHello?.({ position: state.position }),
     onCue: (cue) => handlers.onCue?.({ position: cue.position, at: cue.at }),
@@ -149,7 +156,7 @@ export function joinSession(sessionId: string, handlers: SessionHandlers): () =>
     onAlert: (alert) => handlers.onAlert?.(alert),
     onEnd: () => handlers.onEnd?.(),
     onStatus: (status) => handlers.onStatus?.(STATUS[status]),
-  });
+  }, options.format ? { format: options.format } : {});
   return () => session.leave();
 }
 
