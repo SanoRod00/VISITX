@@ -18,6 +18,7 @@
       ],
       "picture": "/media/gor1-picture-s1.svg",
       "audioDescription": "Stop 1. Welcome. You are at the briefing hut with your group and the ranger. The hut is outdoors, under a roof. Today the group walks for about one hour to reach a gorilla family, spends one hour with them, and then walks back together. CHECK: confirm the walk time with the rangers; it changes with where the family is that day.",
+      "signText": "We walk about one hour to the gorillas, stay one hour, then walk back together.",
       "sensoryNote": "The briefing hut can be busy, with many groups talking at once. Tell the ranger if you need a quieter place to wait.",
       "touchNote": "You may touch the benches and the posts of the hut. CHECK: ask the rangers whether visitors may hold a walking stick here."
     },
@@ -34,6 +35,7 @@
       ],
       "picture": "/media/gor1-picture-s2.svg",
       "audioDescription": "Stop 2. Keep your distance. Seven metres is about the length of two cars, end to end. Stay at least that far from the gorillas at all times. If a gorilla walks towards you, take slow steps back. Never touch a gorilla, even if it comes close.",
+      "signText": "Always stay seven metres from the gorillas. If one comes closer, step back slowly.",
       "sensoryNote": "The forest path is quiet and shaded. It can be muddy and slippery.",
       "touchNote": "Do not touch the gorillas or the plants they are eating. You may hold the ranger's hand or arm on steep parts of the path. CHECK: confirm with the rangers that they offer a hand on steep parts."
     },
@@ -50,6 +52,7 @@
       ],
       "picture": "/media/gor1-picture-s3.svg",
       "audioDescription": "Stop 3. Near the gorillas. When you are with the family, speak softly and move slowly. Do not point at the gorillas, and do not look straight into their eyes. If a gorilla runs towards you, crouch down, look at the ground and stay still. The ranger stays beside the group and tells you what to do.",
+      "signText": "Be quiet and move slowly. If a gorilla charges, crouch, look away and stay still.",
       "sensoryNote": "Everyone is very quiet here. Gorillas may make sudden loud sounds, such as beating their chest or grunting.",
       "touchNote": "Do not touch the gorillas. Keep your hands close to your body."
     },
@@ -66,6 +69,7 @@
       ],
       "picture": "/media/gor1-picture-s4.svg",
       "audioDescription": "Stop 4. Photos and health. You may take photos, but turn off the flash first. Put your phone on silent now, so it does not ring near the gorillas. If you feel sick, or you have a cold or a cough, tell the ranger before the walk. Gorillas can catch illnesses from people. CHECK: confirm the rangers' rule for visitors who are unwell.",
+      "signText": "No flash photos. Phone on silent. If you feel sick, tell the ranger now.",
       "sensoryNote": "Camera clicks and phone sounds can startle the gorillas, so the group keeps phones silent.",
       "touchNote": "Nothing to touch at this stop."
     }

@@ -962,6 +962,7 @@ class SetupPage(App):
                     "status": "draft",
                     "picture_steps": ["We walk together", "About one hour", "Then we meet the gorillas"],
                     "audio_description": "Stop 1. Welcome. You are at the briefing hut with your group and the ranger. The hut is outdoors, under a roof. Today the group walks for about one hour to reach a gorilla family, spends one hour with them, and then walks back together. CHECK: confirm the walk time with the rangers; it changes with where the family is that day.",
+                    "sign_text": "We walk about one hour to the gorillas, stay one hour, then walk back together.",
                     "sensory_note": "The briefing hut can be busy, with many groups talking at once. Tell the ranger if you need a quieter place to wait.",
                     "touch_note": "You may touch the benches and the posts of the hut. CHECK: ask the rangers whether visitors may hold a walking stick here.",
                 }},
@@ -976,6 +977,7 @@ class SetupPage(App):
                     "status": "draft",
                     "picture_steps": ["Stand back", "Seven metres", "Stay calm"],
                     "audio_description": "Stop 2. Keep your distance. Seven metres is about the length of two cars, end to end. Stay at least that far from the gorillas at all times. If a gorilla walks towards you, take slow steps back. Never touch a gorilla, even if it comes close.",
+                    "sign_text": "Always stay seven metres from the gorillas. If one comes closer, step back slowly.",
                     "sensory_note": "The forest path is quiet and shaded. It can be muddy and slippery.",
                     "touch_note": "Do not touch the gorillas or the plants they are eating. You may hold the ranger's hand or arm on steep parts of the path. CHECK: confirm with the rangers that they offer a hand on steep parts.",
                 }},
@@ -990,6 +992,7 @@ class SetupPage(App):
                     "status": "draft",
                     "picture_steps": ["Speak softly", "Move slowly", "Crouch and look away"],
                     "audio_description": "Stop 3. Near the gorillas. When you are with the family, speak softly and move slowly. Do not point at the gorillas, and do not look straight into their eyes. If a gorilla runs towards you, crouch down, look at the ground and stay still. The ranger stays beside the group and tells you what to do.",
+                    "sign_text": "Be quiet and move slowly. If a gorilla charges, crouch, look away and stay still.",
                     "sensory_note": "Everyone is very quiet here. Gorillas may make sudden loud sounds, such as beating their chest or grunting.",
                     "touch_note": "Do not touch the gorillas. Keep your hands close to your body.",
                 }},
@@ -1004,6 +1007,7 @@ class SetupPage(App):
                     "status": "draft",
                     "picture_steps": ["Photos without flash", "Phone on silent", "Feeling sick? Tell the ranger"],
                     "audio_description": "Stop 4. Photos and health. You may take photos, but turn off the flash first. Put your phone on silent now, so it does not ring near the gorillas. If you feel sick, or you have a cold or a cough, tell the ranger before the walk. Gorillas can catch illnesses from people. CHECK: confirm the rangers' rule for visitors who are unwell.",
+                    "sign_text": "No flash photos. Phone on silent. If you feel sick, tell the ranger now.",
                     "sensory_note": "Camera clicks and phone sounds can startle the gorillas, so the group keeps phones silent.",
                     "touch_note": "Nothing to touch at this stop.",
                 }},
@@ -1114,7 +1118,39 @@ class SetupPage(App):
     async def make_gor_ready(self):
         # Teta's sign-sN.mp4 files are placeholders: no sign rows. Her
         # drawings are the pictures (scripts/gor1_pictures.py).
+        if self.working or self.readying or self.t_stops == "":
+            return
+        try:
+            await self.ensure_gor_sign_text()
+        except Exception as e:
+            toast(f"Could not add the GOR1 sign texts: {e.message}",
+                  kind="danger")
+            return
         await self.make_ready(GOR_TOUR_REF, False, True)
+
+    async def ensure_gor_sign_text(self):
+        """GOR1 stops loaded before they had a sign_text get it (the key
+        safety message, under 120 characters), copying every other column.
+        A sign_text already set is never overwritten."""
+        texts = {  # the same texts as seed_gor and gorilla-trek.json
+            "gorilla-trek-briefing-1": "We walk about one hour to the gorillas, stay one hour, then walk back together.",
+            "gorilla-trek-briefing-2": "Always stay seven metres from the gorillas. If one comes closer, step back slowly.",
+            "gorilla-trek-briefing-3": "Be quiet and move slowly. If a gorilla charges, crouch, look away and stay still.",
+            "gorilla-trek-briefing-4": "No flash photos. Phone on silent. If you feel sick, tell the ranger now.",
+        }
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        for s in stops:
+            d = s["data"]
+            ref = d.get("ref", "")
+            have = d.get("sign_text", "")
+            if (d.get("tour_id", "") == GOR_TOUR_REF and ref in texts
+                    and (have is None or f"{have}".strip() == "")):
+                data = {}
+                for key in d:
+                    data[key] = d[key]
+                data["sign_text"] = texts[ref]
+                await workpeg.update_row(self.t_stops, s["id"],
+                                         {"data": data})
 
     async def make_ready(self, tour_ref, with_sign, drawings):
         """Mock media rows for each stop of one demo tour, then status
