@@ -65,6 +65,17 @@ class Media(BaseModel):
         return value
 
 
+def for_visitors(text: str) -> str:
+    """Drops each sentence that is a writer's note ("CHECK: ...") or still
+    holds a placeholder ("[EXIT LOCATION]"), so visitors never see or hear
+    either. Text without either is returned unchanged."""
+    if "CHECK:" not in text and "[" not in text:
+        return text
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    return " ".join(s for s in sentences
+                    if s and not s.startswith("CHECK:") and "[" not in s)
+
+
 class PublishedStop(BaseModel):
     ref: str = Field(pattern=REF)
     position: int = Field(ge=0)
@@ -87,8 +98,16 @@ class PublishedStop(BaseModel):
         if value is None:
             return []
         if isinstance(value, str):
-            return [line.strip() for line in value.splitlines() if line.strip()]
-        return value
+            value = value.splitlines()
+        steps = [for_visitors(line) for line in value]
+        return [step for step in steps if step]
+
+    @field_validator("text", "simpleText", "audioDescription", "signText",
+                     "sensoryNote", "touchNote", "audioMore")
+    @classmethod
+    def visitor_text(cls, value: str | None) -> str | None:
+        # What visitors get never holds a writer's note or a placeholder.
+        return None if value is None else for_visitors(value)
 
 
 class Venue(BaseModel):

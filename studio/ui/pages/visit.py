@@ -156,17 +156,51 @@ class VisitPage(App):
         if live is not None:
             self.was_live = True
             self.position = live["data"].get("current_position", 1) or 1
+        picked = {}
         if self.position >= 1 and self.position <= len(self.stops):
-            self.stop = self.stops[self.position - 1]
-        else:
-            self.stop = {}
-        raw = self.stop.get("picture_steps", [])
+            picked = self.stops[self.position - 1]
+        # A copy whose visitor text has no CHECK notes or [PLACEHOLDER]s.
+        stop = {}
+        for key in picked:
+            stop[key] = picked[key]
+        stop["text"] = self.for_visitors(picked.get("text", ""))
+        stop["simple_text"] = self.for_visitors(picked.get("simple_text", ""))
+        stop["audio_description"] = self.for_visitors(
+            picked.get("audio_description", ""))
+        stop["audio_more"] = self.for_visitors(picked.get("audio_more", ""))
+        stop["sensory_note"] = self.for_visitors(picked.get("sensory_note", ""))
+        stop["touch_note"] = self.for_visitors(picked.get("touch_note", ""))
+        self.stop = stop
+        raw = picked.get("picture_steps", [])
         if raw is None:
             raw = []
         numbered = []
         for i in range(len(raw)):
-            numbered.append(f"{i + 1}. {raw[i]}")
+            step = self.for_visitors(raw[i])
+            if step != "":
+                numbered.append(f"{len(numbered) + 1}. {step}")
         self.steps = numbered
+
+    def for_visitors(self, text):
+        """Drops each sentence that is a writer's note ("CHECK: ...") or still
+        holds a placeholder ("[EXIT LOCATION]"); visitors never see either."""
+        if text is None:
+            return ""
+        kept = []
+        current = ""
+        for i in range(len(text)):
+            current = current + text[i]
+            ends = text[i] == "." or text[i] == "!" or text[i] == "?"
+            if ends and (i + 1 == len(text) or text[i + 1] == " "):
+                sentence = current.strip()
+                note = sentence[:6] == "CHECK:" or "[" in sentence
+                if sentence != "" and not note:
+                    kept.append(sentence)
+                current = ""
+        sentence = current.strip()
+        if sentence != "" and sentence[:6] != "CHECK:" and "[" not in sentence:
+            kept.append(sentence)
+        return " ".join(kept)
 
     async def retry(self):
         self.loading = True

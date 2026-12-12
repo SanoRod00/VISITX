@@ -132,6 +132,13 @@ same words in `asl` and `bsl` are different clips. `sensoryNote`
 warns about noise, light or crowds; `touchNote` says what may be touched; `audioMore` is extra
 description for audio listeners.
 
+Visitors never see or hear a writer's note or a placeholder. In every visitor text (`text`,
+`simpleText`, `audioDescription`, `signText`, `sensoryNote`, `touchNote`, `audioMore`, each
+picture step), a sentence that starts with `CHECK:` or contains `[` is dropped; the rest is
+kept as written. The cloud drops them when a tour is published, the `generate_stop` Function
+before it keys and makes sign or audio, and the audio guide and the Peg visitor view when they
+show or speak a stop. Text with neither is unchanged, so its cache keys stay the same.
+
 Visitor formats: `sign`, `audio`, `picture`, `captions`, `text`. Captions and text need no
 media file: they are built from `text` and `simpleText`.
 

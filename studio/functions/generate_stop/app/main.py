@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -160,6 +161,18 @@ def cache_key(media_format, language, voice, text):
     return hashlib.sha256(source.encode("utf-8")).hexdigest()
 
 
+def for_visitors(text):
+    """Text fit for visitors: drops each sentence that is a writer's note
+    ("CHECK: ...") or still holds a placeholder ("[EXIT LOCATION]"), so neither
+    is ever signed or spoken. Text without either is returned unchanged, so
+    its cache key, and the clip already made from it, stay the same."""
+    text = str(text or "")
+    if "CHECK:" not in text and "[" not in text:
+        return text
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    return " ".join(s for s in sentences if s and not s.startswith("CHECK:") and "[" not in s)
+
+
 def sign_language_of(value):
     """A tour's sign_language as it keys media: trimmed, lower case, and
     DEFAULT_SIGN_LANGUAGE ("asl") when missing or blank, so the DEMO1 clips
@@ -179,7 +192,7 @@ def mock_media_url(media_format, digest, suffix):
 def sign_media(stop, language):
     provider = os.getenv("SIGN_PROVIDER", "mock").strip().lower()
     # sign_text, when the stop has one, is what is signed (docs/SPEC.md).
-    text = stop.get("sign_text", "") or stop.get("text", "")
+    text = for_visitors(stop.get("sign_text", "")) or for_visitors(stop.get("text", ""))
     voice = f"sign:{provider}"
     digest = cache_key("sign", language, voice, text)
     if provider == "mock":
@@ -211,7 +224,7 @@ def sign_media(stop, language):
 def audio_media(stop, language):
     provider = os.getenv("TTS_PROVIDER", "mock").strip().lower()
     voice = os.getenv("TTS_VOICE", "mock-en-US").strip()
-    text = stop.get("audio_description", "") or stop.get("text", "")
+    text = for_visitors(stop.get("audio_description", "")) or for_visitors(stop.get("text", ""))
     digest = cache_key("audio", language, voice, text)
     if provider != "mock":
         raise GenerationError("Only TTS_PROVIDER=mock is implemented until a TTS provider is approved.")

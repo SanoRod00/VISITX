@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { stopScript } from "../src/audio/script.ts";
+import { forVisitors, stopScript } from "../src/audio/script.ts";
 import { pickVoice, sentences } from "../src/audio/speech.ts";
 import type { Stop } from "../src/engine/index.ts";
 
@@ -59,4 +59,27 @@ test("pickVoice: local enhanced voice of the language first", () => {
   } finally {
     delete g.window; delete g.speechSynthesis; delete g.SpeechSynthesisUtterance;
   }
+});
+
+test("forVisitors: drops CHECK notes and placeholder sentences, everywhere", () => {
+  assert.equal(
+    forVisitors("The map hangs on a wall. CHECK: say which wall. It is old."),
+    "The map hangs on a wall. It is old.",
+  );
+  assert.equal(forVisitors("Stop 4. The exit is [EXIT LOCATION]. Stay calm!"), "Stop 4. Stay calm!");
+  assert.equal(forVisitors("CHECK: only a note."), "");
+  assert.equal(forVisitors(null), "");
+  const s = stopScript({
+    ...stop,
+    audioDescription: "CHECK: describe it. The desk is [DESK].",
+    text: "A long desk. Ask at [DESK].",
+    touchNote: "CHECK: confirm touching is allowed.",
+    sensoryNote: "Quiet spot: [QUIET SPOT]. The room is loud.",
+    audioMore: "CHECK: more.",
+  }, 1, 4);
+  assert.equal(s.description, "A long desk.");
+  assert.equal(s.touch, "");
+  assert.equal(s.sensory, "The room is loud.");
+  assert.equal(s.more, "");
+  assert.ok(!s.full.includes("CHECK") && !s.full.includes("["));
 });

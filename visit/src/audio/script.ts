@@ -8,6 +8,12 @@ export type StopScript = {
   announce: string;
   /** aria-live when the visitor's screen reader reads: everything in parts. */
   full: string;
+  /** The description shown on screen (audio description, else the text). */
+  description: string;
+  /** Touch note, "" when none. */
+  touch: string;
+  /** Sensory note, "" when none. */
+  sensory: string;
   /** "More detail" (audio_more), "" when the stop has none. */
   more: string;
 };
@@ -17,16 +23,32 @@ function sentence(text: string): string {
   return /[.!?]$/.test(clean) ? clean : `${clean}.`;
 }
 
+/**
+ * Text fit for visitors: drops every sentence that is a writer's note
+ * ("CHECK: ...") or still holds a placeholder ("[EXIT LOCATION]"), so neither
+ * is ever spoken or shown. The rest is kept as written.
+ */
+export function forVisitors(text: string | null | undefined): string {
+  return (text ?? "")
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => s && !s.startsWith("CHECK:") && !s.includes("["))
+    .join(" ");
+}
+
 export function stopScript(stop: Stop, position: number, total: number): StopScript {
   const title = stop.title.trim();
   const intro = `Stop ${position} of ${total}. ${sentence(title)}`;
-  const description = (stop.audioDescription ?? "").trim() || stop.text.trim();
-  const touch = (stop.touchNote ?? "").trim();
+  const description = forVisitors(stop.audioDescription) || forVisitors(stop.text);
+  const touch = forVisitors(stop.touchNote);
   const parts = [intro, description, touch ? `Touch: ${sentence(touch)}` : ""].filter(Boolean);
   return {
     parts,
     announce: `Stop ${position}: ${title}`,
     full: parts.join(" "),
-    more: (stop.audioMore ?? "").trim(),
+    description,
+    touch,
+    sensory: forVisitors(stop.sensoryNote),
+    more: forVisitors(stop.audioMore),
   };
 }

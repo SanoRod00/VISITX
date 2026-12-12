@@ -270,9 +270,9 @@ export function AudioGuide({ joinCode, api, lang = "en" }: AudioGuideProps) {
         </h2>
         {script && (
           <>
-            <p>{(stop?.audioDescription ?? "").trim() || stop?.text}</p>
-            {stop?.touchNote && <p><strong>Touch:</strong> {stop.touchNote}</p>}
-            {stop?.sensoryNote && <p><strong>Sensory note:</strong> {stop.sensoryNote}</p>}
+            {script.description && <p>{script.description}</p>}
+            {script.touch && <p><strong>Touch:</strong> {script.touch}</p>}
+            {script.sensory && <p><strong>Sensory note:</strong> {script.sensory}</p>}
             {showMore && script.more && (
               <p ref={moreRef} tabIndex={-1}><strong>More detail:</strong> {script.more}</p>
             )}

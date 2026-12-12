@@ -573,7 +573,7 @@ class SetupPage(App):
                     "marker_id": 1,
                     "status": "draft",
                     "picture_steps": ["Meet your guide", "Look at your phone", "Walk to next stop"],
-                    "audio_description": "You are in the entrance hall of the museum, with the guide standing in front of the group. CHECK: describe the size of the hall, the floor surface, and exactly where the group stands. Your phone follows the guide and moves to each new stop by itself. You can use the reply cards on your phone at any time to ask for help, a break, or a repeat.",
+                    "audio_description": "You are in the entrance hall of the museum, with the guide standing in front of the group. Your phone follows the guide and moves to each new stop by itself. You can use the reply cards on your phone at any time to ask for help, a break, or a repeat.",
                 }},
                 {"position": 2000, "data": {
                     "ref": "museum-highlights-2",
@@ -585,7 +585,7 @@ class SetupPage(App):
                     "marker_id": 2,
                     "status": "draft",
                     "picture_steps": ["Look at the drum", "Drum means king", "Look, do not touch"],
-                    "audio_description": "Rwandan drums like this one are usually carved from a single piece of wood and covered with stretched cow skin. CHECK: confirm this drum is wood with a cow skin top, and how the skin is held, for example laces or wooden pegs down the sides. CHECK: give the real height and width, for example compared to a person's waist or chest. CHECK: give the real colours of the wood and the skin. CHECK: say where the drum stands in the room, for example on a low platform in the centre, and whether it is behind a rope or glass.",
+                    "audio_description": "Rwandan drums like this one are usually carved from a single piece of wood and covered with stretched cow skin.",
                 }},
                 {"position": 3000, "data": {
                     "ref": "museum-highlights-3",
@@ -597,7 +597,7 @@ class SetupPage(App):
                     "marker_id": 3,
                     "status": "draft",
                     "picture_steps": ["Look at the map", "Find the lakes", "Find the borders"],
-                    "audio_description": "The map hangs on a wall in a frame. CHECK: say which wall, the height, the real size, the age, and whether it is behind glass. CHECK: describe the real colours and material, for example printed paper or hand drawn. Today, Rwanda is a small country with no coast, with Lake Kivu along its western border, and its neighbours are Uganda to the north, Tanzania to the east, Burundi to the south, and the Democratic Republic of the Congo to the west. CHECK: an old map may show different borders, names, or neighbours, so confirm what this map actually shows.",
+                    "audio_description": "The map hangs on a wall in a frame. Today, Rwanda is a small country with no coast, with Lake Kivu along its western border, and its neighbours are Uganda to the north, Tanzania to the east, Burundi to the south, and the Democratic Republic of the Congo to the west.",
                 }},
                 {"position": 4000, "data": {
                     "ref": "museum-highlights-4",
@@ -609,7 +609,7 @@ class SetupPage(App):
                     "marker_id": 4,
                     "status": "draft",
                     "picture_steps": ["Find exit sign", "Stay with guide", "Walk to exit"],
-                    "audio_description": "CHECK: describe where each exit is from this spot, for example the main door behind you and a side door to your left, with the number of steps. CHECK: describe the exit signs, for example a green and white sign with a running person, and say if exits have sound beacons or tactile floor guides. If the alarm sounds, stay where you are and the guide or a staff member will come to you and walk with you to the nearest exit. CHECK: confirm this matches the museum's real evacuation procedure. You can also tap the I need help card at any time and the guide will come to you.",
+                    "audio_description": "If the alarm sounds, stay where you are and the guide or a staff member will come to you and walk with you to the nearest exit. You can also tap the I need help card at any time and the guide will come to you.",
                 }},
         ]
         self.step = "reading stops"
