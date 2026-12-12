@@ -1,7 +1,8 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import type { Stop } from '../../types';
 import { Crossfade } from './Crossfade';
-import { PICTURE_GUIDE, type GuidePicture } from './pictureGuide';
+import { useTour } from '../../state/tour';
+import { guidePictures, type GuidePicture } from './pictureGuide';
 import { useStopMedia } from './useStopMedia';
 
 type Props = {
@@ -19,9 +20,10 @@ const SWIPE_PX = 50;
 export function PictureView({ stop, meta, upNext, pictureIndex = 0, stopCount, onNext, onBack }: Props) {
   const { url, loading } = useStopMedia(stop.id, 'picture');
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const { joinCode } = useTour();
 
   // A stop without an entry shows its own picture, or the placeholder when it has none.
-  const pictures: GuidePicture[] = PICTURE_GUIDE[stop.position] ?? [
+  const pictures: GuidePicture[] = guidePictures(joinCode, stop.position) ?? [
     { src: url ?? '', alt: stop.simpleText },
   ];
   const index = Math.min(pictureIndex, pictures.length - 1);
@@ -31,11 +33,11 @@ export function PictureView({ stop, meta, upNext, pictureIndex = 0, stopCount, o
 
   // The current stop's pictures and the next stop's first, so Next never waits.
   useEffect(() => {
-    const next = PICTURE_GUIDE[stop.position + 1]?.[0];
-    [...(PICTURE_GUIDE[stop.position] ?? []), ...(next ? [next] : [])].forEach((p) => {
+    const next = guidePictures(joinCode, stop.position + 1)?.[0];
+    [...(guidePictures(joinCode, stop.position) ?? []), ...(next ? [next] : [])].forEach((p) => {
       new Image().src = p.src;
     });
-  }, [stop.position]);
+  }, [joinCode, stop.position]);
 
   const onPointerDown = (e: PointerEvent) => {
     swipeStart.current = { x: e.clientX, y: e.clientY };

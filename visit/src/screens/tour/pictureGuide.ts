@@ -47,7 +47,14 @@ export const PICTURE_GUIDE: Record<number, [GuidePicture, GuidePicture]> = {
   ],
 };
 
+// [Sano] These photos belong to the DEMO1 tour only; every other tour shows its own picture.
+const PICTURE_GUIDE_TOUR = 'DEMO1';
+
+export function guidePictures(joinCode: string, position: number): GuidePicture[] | undefined {
+  return joinCode.toUpperCase() === PICTURE_GUIDE_TOUR ? PICTURE_GUIDE[position] : undefined;
+}
+
 // A stop with no entry falls back to its own single picture, so Next moves straight on.
-export function pictureCount(position: number): number {
-  return PICTURE_GUIDE[position] ? PICTURE_GUIDE[position].length : 1;
+export function pictureCount(joinCode: string, position: number): number {
+  return guidePictures(joinCode, position)?.length ?? 1;
 }

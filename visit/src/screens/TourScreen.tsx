@@ -93,7 +93,7 @@ export function TourScreen() {
   // Picture guide: Next and Back go through the stop's pictures before the stop changes.
   // Moving between pictures of the same stop leaves Follow the guide on.
   const pictureIndex = picture.position === tour.position ? picture.index : 0;
-  const pictures = pictureCount(tour.position);
+  const pictures = pictureCount(tour.joinCode, tour.position);
   const pictureStep = (delta: number) => {
     const index = pictureIndex + delta;
     if (index >= 0 && index < pictures) {
@@ -102,7 +102,7 @@ export function TourScreen() {
     }
     const target = tour.position + delta;
     if (target < 1 || target > total) return;
-    setPicture({ position: target, index: delta < 0 ? pictureCount(target) - 1 : 0 });
+    setPicture({ position: target, index: delta < 0 ? pictureCount(tour.joinCode, target) - 1 : 0 });
     jumpTo(target);
   };
   const isPicture = format === 'picture';
