@@ -117,3 +117,21 @@ def test_help_moving_card(tmp_path):
         for card in ("describe-again", "can-touch"):
             assert reply(client, {"visitorId": VISITOR, "cardId": card}).status_code == 202
         assert reply(client, {"visitorId": VISITOR, "cardId": "help-running"}).status_code == 422
+
+
+def test_every_pwa_card_and_the_old_write_id(tmp_path):
+    """Teta's ReplyScreen cards, the audio guide's and visit.html's are all
+    accepted; the old "write" id is stored as "write-down"."""
+    pwa = ["yes", "no", "repeat", "write-down", "need-break", "toilet", "question", "help"]
+    audio = ["describe-again", "help-moving", "can-touch"]
+    with TestClient(create_app(settings(tmp_path))) as client:
+        studio = signed_in(client)
+        live_tour(client, studio)
+        for card in pwa + audio + ["write"]:
+            assert reply(client, {"visitorId": VISITOR, "cardId": card}).status_code == 202, card
+        assert reply(client, {"visitorId": VISITOR, "text": "How long is the walk?"}).status_code == 202
+        got = client.get("/api/v1/studio/replies?limit=100", headers=studio).json()["replies"]
+        cards = [r["cardId"] for r in got]
+        assert cards[:-1] == pwa + audio + ["write-down"]
+        assert got[-1]["cardId"] is None and got[-1]["text"] == "How long is the walk?"
+        assert "write" not in cards
