@@ -170,6 +170,7 @@ class CreatePage(App):
                             gap=16,
                         ),
                         variant="card", padding=24,
+                        style={"@compact": {"padding": "var(--space-md)"}},
                     ),
                     Container(
                         Column(
@@ -189,6 +190,7 @@ class CreatePage(App):
                             gap=16,
                         ),
                         variant="card", padding=24,
+                        style={"@compact": {"padding": "var(--space-md)"}},
                     ),
                     Column(
                         Progress(),
