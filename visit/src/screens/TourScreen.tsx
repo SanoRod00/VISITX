@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MessageSquare, Settings, X } from 'lucide-react';
 import { FORMATS } from '../components/formats';
@@ -34,6 +34,8 @@ export function TourScreen() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const firstStop = useRef(true);
+  // Set while leaving, so the not-started guard below doesn't send the visitor to Join instead.
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -60,6 +62,7 @@ export function TourScreen() {
     );
   }, [tour.position]);
 
+  if (leaving) return null;
   if (!tour.data || !tour.started) return <Navigate to="/" replace />;
   if (!format) return <Navigate to="/format" replace />;
 
@@ -75,6 +78,13 @@ export function TourScreen() {
     tour.goTo(position);
   };
   const step = (delta: number) => jumpTo(tour.position + delta);
+
+  // V9 is where a visit ends; the downloaded trip pack stays on the phone.
+  const leaveTour = () => {
+    setLeaving(true);
+    tour.leave();
+    navigate('/end');
+  };
 
   // Shown in the stop card on a laptop; the phone shows the same facts at the top.
   const meta = (
@@ -101,9 +111,9 @@ export function TourScreen() {
     <div className="tour" data-format={format}>
       <div className="tour-shell">
         <nav className="tour-rail" aria-label="Stops">
-          <span className="tour-rail-mark" aria-hidden="true">
-            <X size={26} strokeWidth={2.6} />
-          </span>
+          <button type="button" className="tour-rail-mark" onClick={leaveTour} aria-label="Leave the tour">
+            <X aria-hidden="true" size={26} strokeWidth={2.6} />
+          </button>
           <div className="tour-rail-stops">
             <ol>
               {stops.map((s) => (
@@ -128,6 +138,9 @@ export function TourScreen() {
 
         <div className="tour-body">
           <header className="tour-top">
+            <button type="button" className="tour-icon-link tour-leave" onClick={leaveTour} aria-label="Leave the tour">
+              <X aria-hidden="true" size={20} strokeWidth={2.4} />
+            </button>
             <span className="tour-format">
               <FormatIcon aria-hidden="true" size={17} strokeWidth={2} />
               {fmt.label}
@@ -155,7 +168,11 @@ export function TourScreen() {
           {!tour.followGuide && tour.guidePosition !== tour.position && (
             <div className="tour-banner">
               <p>The guide is at stop {tour.guidePosition}.</p>
-              <button className="tour-pill-button" onClick={() => tour.setFollowGuide(true)}>
+              <button
+                type="button"
+                className="tour-pill-button"
+                onClick={() => tour.setFollowGuide(true)}
+              >
                 Go there
               </button>
             </div>
