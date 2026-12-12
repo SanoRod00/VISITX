@@ -10,6 +10,7 @@ type TourContextValue = {
   setTour: (joinCode: string, data: TourResponse) => void;
   started: boolean;
   start: () => void;
+  leave: () => void;
   // The stop the guide is on, and the stop this visitor is looking at.
   guidePosition: number;
   position: number;
@@ -114,6 +115,13 @@ export function TourProvider({ children }: { children: ReactNode }) {
     },
     started,
     start: () => setStarted(true),
+    // Closes the live session (the effect above cleans up when started turns off).
+    leave: () => {
+      setStarted(false);
+      setEnded(false);
+      setCaptions([]);
+      setFollowGuideState(true);
+    },
     guidePosition,
     position,
     goTo: (pos) => {
