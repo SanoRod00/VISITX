@@ -1,0 +1,226 @@
+[
+  {
+    "shot": "1-join",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-join-error",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready-loading",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "3-before",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "4-alert",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end-rated",
+    "mode": "standard",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-join",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-join-error",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready-loading",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "3-before",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "4-alert",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end-rated",
+    "mode": "calm",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-join",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-join-error",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready-loading",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "3-before",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "4-alert",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end-rated",
+    "mode": "dark",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-join",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-join-error",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready-loading",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-ready",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "3-before",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "4-alert",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-end-rated",
+    "mode": "text200",
+    "width": 360,
+    "problems": [],
+    "errors": []
+  }
+]
