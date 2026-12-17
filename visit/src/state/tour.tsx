@@ -18,6 +18,9 @@ type TourContextValue = {
   followGuide: boolean;
   setFollowGuide: (follow: boolean) => void;
   status: ConnectionStatus;
+  // True once the guide's live session has said hello, so "reconnecting" before then
+  // means "waiting for the guide to start", not a lost connection.
+  everLive: boolean;
   captions: string[];
   alert: AlertMessage | null;
   dismissAlert: () => void;
@@ -38,6 +41,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const [position, setPosition] = useState(1);
   const [followGuide, setFollowGuideState] = useState(true);
   const [status, setStatus] = useState<ConnectionStatus>('reconnecting');
+  const [everLive, setEverLive] = useState(false);
   const [captions, setCaptions] = useState<string[]>([]);
   const [alert, setAlert] = useState<AlertMessage | null>(null);
   const [ended, setEnded] = useState(false);
@@ -66,12 +70,17 @@ export function TourProvider({ children }: { children: ReactNode }) {
     const sessionId = data.sessionId ?? data.tour.id;
 
     const leave = joinSession(sessionId, {
-      onStatus: setStatus,
+      onStatus: (next) => {
+        setStatus(next);
+        if (next === 'live') setEverLive(true);
+      },
       onHello: ({ position: pos }) => {
+        setEverLive(true);
         setGuidePosition(pos);
         if (followRef.current) setPosition(pos);
       },
       onCue: ({ position: pos }) => {
+        setEverLive(true);
         setGuidePosition(pos);
         if (!followRef.current) return;
         setPosition(pos);
@@ -109,6 +118,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setData(tourData);
       setStarted(false);
       setEnded(false);
+      setEverLive(false);
       setCaptions([]);
       setPosition(1);
       setGuidePosition(1);
@@ -139,6 +149,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       }
     },
     status,
+    everLive,
     captions,
     alert,
     dismissAlert: () => setAlert(null),

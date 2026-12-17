@@ -53,3 +53,8 @@ export type ConnectionStatus = 'live' | 'reconnecting' | 'offline';
 export type AlertMessage = { type: string; message: string };
 
 export type CaptionMessage = { text: string; final: boolean };
+
+// GET /api/v1/tours (docs/SPEC.md): what Explore lists. A tour without a type is "other".
+export type TourType = 'museum' | 'park' | 'city-walk' | 'event' | 'other';
+
+export type PublishedTour = { code: string; title: string; venue: string; type: TourType };

@@ -3,7 +3,7 @@
   "tour": "Gorilla trek briefing",
   "joinCode": "GOR1",
   "signLanguage": "asl",
-  "pictures": "Each stop's picture is Teta's drawing visit/public/mock-media/picture-sN.svg, copied to cloud/media/gor1-picture-sN.svg by scripts/gor1_pictures.py and published as /media/gor1-picture-sN.svg. The sign-sN.mp4 files beside them are placeholders and are never published.",
+  "pictures": "Each stop's picture is Teta's drawing visit/public/mock-media/picture-sN.svg, copied to cloud/media/gor1-picture-sN.svg by scripts/gor1_pictures.py and published as /media/gor1-picture-sN.svg. There are no placeholder sign videos: GOR1 has no sign clips until real ones are made.",
   "stops": [
     {
       "position": 1,

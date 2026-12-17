@@ -186,6 +186,14 @@ class PublishTour(BaseModel):
     fingerprint: str = Field(min_length=1, max_length=128)
     stops: list[PublishedStop] = Field(max_length=200)
     visitInfo: VisitInfo | None = None
+    # Explore groups tours by it; none shows as "other".
+    type: Literal["museum", "park", "city-walk", "event", "other"] | None = None
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def blank_type(cls, value: object) -> object:
+        # The Studio sends an empty column as "".
+        return None if value == "" else value
 
     @field_validator("visitInfo", mode="before")
     @classmethod
@@ -526,6 +534,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         segno.make(url, error="m").save(out, kind="png", scale=8, border=4)
         return Response(out.getvalue(), media_type="image/png",
                         headers={"Cache-Control": "public, max-age=86400"})
+
+    @application.get("/api/v1/tours")
+    async def tours() -> JSONResponse:
+        return JSONResponse({"tours": database.published_tours()})
 
     @application.get("/api/v1/tours/{join_code}")
     async def tour(join_code: str) -> JSONResponse:

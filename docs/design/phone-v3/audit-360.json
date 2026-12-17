@@ -1,0 +1,146 @@
+[
+  {
+    "shot": "1-format",
+    "mode": "standard",
+    "width": 360,
+    "file": "1-format-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-stop-open-audio",
+    "mode": "standard",
+    "width": 360,
+    "file": "2-stop-open-audio-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-tour-audio",
+    "mode": "standard",
+    "width": 360,
+    "file": "2-tour-audio-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "3-coming-up-preview",
+    "mode": "standard",
+    "width": 360,
+    "file": "3-coming-up-preview-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-explore",
+    "mode": "standard",
+    "width": 360,
+    "file": "5-explore-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "4-ask-guide",
+    "mode": "standard",
+    "width": 360,
+    "file": "4-ask-guide-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "6-settings",
+    "mode": "standard",
+    "width": 360,
+    "file": "6-settings-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-stop-open-sign",
+    "mode": "standard",
+    "width": 360,
+    "file": "2-stop-open-sign-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-tour-sign-reconnecting",
+    "mode": "standard",
+    "width": 360,
+    "file": "2-tour-sign-reconnecting-standard.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "1-format",
+    "mode": "calm",
+    "width": 360,
+    "file": "1-format-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-stop-open-audio",
+    "mode": "calm",
+    "width": 360,
+    "file": "2-stop-open-audio-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-tour-audio",
+    "mode": "calm",
+    "width": 360,
+    "file": "2-tour-audio-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "3-coming-up-preview",
+    "mode": "calm",
+    "width": 360,
+    "file": "3-coming-up-preview-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "5-explore",
+    "mode": "calm",
+    "width": 360,
+    "file": "5-explore-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "4-ask-guide",
+    "mode": "calm",
+    "width": 360,
+    "file": "4-ask-guide-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "6-settings",
+    "mode": "calm",
+    "width": 360,
+    "file": "6-settings-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-stop-open-sign",
+    "mode": "calm",
+    "width": 360,
+    "file": "2-stop-open-sign-calm.png",
+    "problems": [],
+    "errors": []
+  },
+  {
+    "shot": "2-tour-sign-reconnecting",
+    "mode": "calm",
+    "width": 360,
+    "file": "2-tour-sign-reconnecting-calm.png",
+    "problems": [],
+    "errors": []
+  }
+]

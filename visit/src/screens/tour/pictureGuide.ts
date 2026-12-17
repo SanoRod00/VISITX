@@ -35,16 +35,8 @@ export const PICTURE_GUIDE: Record<number, [GuidePicture, GuidePicture]> = {
       alt: 'A map of Rwanda and Burundi with lakes, towns and borders.',
     },
   ],
-  4: [
-    {
-      src: `${dir}danger-zone.jpg`,
-      alt: 'A yellow warning sign with a skull that says Danger zone.',
-    },
-    {
-      src: `${dir}fire-alarm.jpg`,
-      alt: 'A red fire alarm pull station that says Fire, Pull down.',
-    },
-  ],
+  // [Sano] Stop 4 (Safety and exits) has no entry, so it shows the stop's own calm drawing: the
+  // skull "Danger zone" sign was too alarming for a safety stop.
 };
 
 // [Sano] These photos belong to the DEMO1 tour only; every other tour shows its own picture.

@@ -69,6 +69,9 @@ Defined in [studio/DATA.md](../studio/DATA.md), created by the Studio's Setup pa
   access token for the session's business.
 - `visitx-tours.visit_info` (text, optional) holds the tour's "Know before you go" as JSON
   text, edited in the table. See [Know before you go](#know-before-you-go).
+- `visitx-tours.type` (text, optional) is one of `museum`, `park`, `city-walk`, `event`,
+  `other`, set on the Studio's Tours and New tour pages. The visit app's Explore tab groups
+  tours by it; a tour without one shows under Other.
 - Stop `status`: `draft` (editing) → `approved` (Function generating) → `ready` (media done).
   Only `ready` stops are published.
 
@@ -87,6 +90,7 @@ CREATE TABLE tours (business_id TEXT NOT NULL, ref TEXT NOT NULL,
   join_code TEXT UNIQUE NOT NULL, title TEXT NOT NULL, venue_name TEXT NOT NULL,
   sign_language TEXT NOT NULL, fingerprint TEXT NOT NULL, published_at TEXT NOT NULL,
   visit_info TEXT,                                     -- Know before you go JSON, or NULL
+  tour_type TEXT,                                      -- museum|park|city-walk|event|other, or NULL
   PRIMARY KEY (business_id, ref));
 CREATE TABLE stops (business_id TEXT NOT NULL, tour_ref TEXT NOT NULL, ref TEXT NOT NULL,
   position INTEGER NOT NULL, body TEXT NOT NULL,       -- the published stop JSON
@@ -203,7 +207,7 @@ Auth kinds:
 
 | Method and path | Auth | Body | Answer |
 |---|---|---|---|
-| `PUT /studio/tours/:ref` | studio | `{"title", "joinCode", "signLanguage", "venue": {"ref", "name"}, "fingerprint", "stops": [published stop], "visitInfo": JSON text \| "" (optional)}` | `200 {"ref", "joinCode", "stops": <count>, "fingerprint", "unchanged"}`; `409 join-code-taken` when another business holds the code; `422` with `detail` naming the first bad field |
+| `PUT /studio/tours/:ref` | studio | `{"title", "joinCode", "signLanguage", "venue": {"ref", "name"}, "fingerprint", "stops": [published stop], "visitInfo": JSON text \| "" (optional), "type": "museum" \| "park" \| "city-walk" \| "event" \| "other" \| "" (optional)}` | `200 {"ref", "joinCode", "stops": <count>, "fingerprint", "unchanged"}`; `409 join-code-taken` when another business holds the code; `422` with `detail` naming the first bad field |
 | `DELETE /studio/tours/:ref` | studio | none | `204`; the tour disappears from the public routes |
 | `GET /studio/tours/:ref/media` | studio | none | `200 {"stops": {<stop ref>: {<format>: {"url", "exists"}}}}`: `exists` is whether a `/media/...` URL's file is in `cloud/media` (`null` for a URL not under `/media/`, which the cloud cannot check); `404 tour-not-found` when the tour is not published. The Stops page shows a sign player only for a clip that exists, else "No sign video yet. Visitors on Sign video will see captions." |
 | `GET /studio/media/:name` | studio | none | `200 {"name", "exists", "bytes"}` for one plain file name in `cloud/media` (`422` for anything else, such as a path). Setup's "Make ... stops ready" writes a sign row only for a clip that exists, with its real bytes |
@@ -234,7 +238,8 @@ Auth kinds:
 | Method and path | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /qr.png?url=` | public | none | `200 image/png`: a QR code of `url`, which must be a join link (`http(s)://<host>/join/<CODE>` with an optional `?format=`); `422 not-a-join-link` otherwise; `429` past 120 a minute per address |
-| `GET /tours/:code` | public | none | `200 {"tour": {"ref", "title", "venue", "joinCode", "signLanguage"}, "stops": [published stop], "visitInfo": {"areas", "quietSpace"} \| null, "live": {"position", "status"} \| null}`; `404` |
+| `GET /tours` | public | none | `200 {"tours": [{"code", "title", "venue", "type"}]}`: every published tour, by title, for Explore; `type` is `other` when the tour has none |
+| `GET /tours/:code` | public | none | `200 {"tour": {"ref", "title", "venue", "joinCode", "signLanguage", "type"}, "stops": [published stop], "visitInfo": {"areas", "quietSpace"} \| null, "live": {"position", "status"} \| null}`; `404` |
 | `GET /tours/:code/pack?format=` | public | none | `200 {"files": [{"url", "bytes"}], "totalBytes"}` for that format |
 | `GET /tours/:code/live/stream[?format=]` | public | none | SSE, below; `404` when no session is live. `format` (one of the five) is what the phone follows, counted in the Studio's `joined.formats` |
 | `GET /tours/:code/live/state` | public | none | `200 {"position", "status", "seq", "at"}`; the polling fallback; `404` when none is live |
