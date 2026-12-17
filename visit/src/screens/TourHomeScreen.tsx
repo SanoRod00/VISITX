@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { ChevronRight, Info } from 'lucide-react';
+import { linkDown } from '../components/ConnectionStrip';
 import { useSettings } from '../state/settings';
 import { useTour } from '../state/tour';
 import type { Stop } from '../types';
@@ -19,9 +20,8 @@ export function stopPicture(joinCode: string, stop: Stop): string | null {
 
 const LIVE_TEXT = {
   live: 'Live with your guide',
-  reconnecting: 'Reconnecting',
+  reconnecting: 'Reconnecting…',
   waiting: 'Waiting for your guide to start',
-  offline: 'Not connected right now',
 };
 
 // The Tour tab: where you are, what's coming up, and every stop. The "Now on tour" bar below opens
@@ -46,8 +46,12 @@ export function TourHomeScreen() {
 
   const stops = tour.data.stops;
   const later = stops.filter((s) => s.position > tour.position);
-  const liveKey =
-    tour.status === 'reconnecting' && !tour.everLive ? 'waiting' : (tour.status as keyof typeof LIVE_TEXT);
+  // Says "Reconnecting…" exactly while the strip above the bar shows.
+  const liveKey: keyof typeof LIVE_TEXT = linkDown(tour.status, tour.everLive)
+    ? 'reconnecting'
+    : tour.status === 'live'
+      ? 'live'
+      : 'waiting';
 
   return (
     <main className="tabpage">

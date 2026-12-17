@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, MessageSquare } from 'lucide-react';
+import { linkDown } from '../components/ConnectionStrip';
 import { FORMATS } from '../components/formats';
 import { Sheet } from '../components/Sheet';
 import { useSettings } from '../state/settings';
@@ -13,17 +14,14 @@ import { pictureCount } from './tour/pictureGuide';
 import { SignView } from './tour/SignView';
 import { TextView } from './tour/TextView';
 
-const STATUS_TEXT: Record<ConnectionStatus, string> = {
-  live: 'Live',
-  reconnecting: 'Reconnecting',
-  offline: 'Offline',
-};
-
-function Status({ status }: { status: ConnectionStatus }) {
+// [Sano] One wording with the strip: "Reconnecting…" exactly while the strip shows.
+function Status({ status, everLive }: { status: ConnectionStatus; everLive: boolean }) {
+  const down = linkDown(status, everLive);
+  const text = down ? 'Reconnecting…' : status === 'live' ? 'Live' : 'Waiting';
   return (
-    <span className={`tour-status is-${status}`}>
+    <span className={`tour-status is-${down ? 'reconnecting' : status}`}>
       <span className="tour-status-dot" aria-hidden="true" />
-      {STATUS_TEXT[status]}
+      {text}
     </span>
   );
 }
@@ -122,7 +120,7 @@ export function TourScreen() {
       <span>
         {tour.data.tour.title} · Stop {tour.position} of {total}
       </span>
-      <Status status={tour.status} />
+      <Status status={tour.status} everLive={tour.everLive} />
     </div>
   );
   const later = stops.filter((s) => s.position > tour.position).slice(0, 2);
@@ -153,7 +151,7 @@ export function TourScreen() {
                   <FormatIcon aria-hidden="true" size={17} strokeWidth={2} />
                   {fmt.label}
                 </span>
-                <Status status={tour.status} />
+                <Status status={tour.status} everLive={tour.everLive} />
               </header>
 
               <div className="tour-heading">
