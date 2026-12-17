@@ -150,27 +150,20 @@ body {
 /* ------------------------------------------------------------ the tab shell */
 
 .tabs-app {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
 }
 
+/* The whole page scrolls; the dock is fixed over its bottom. Every page ends with room for the
+   dock (--dock-h, measured by TabLayout), so its last line scrolls fully above the bar and tabs,
+   at any text size. scroll-padding does the same for a field that gets focus. */
 .tabs-page {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  padding-bottom: var(--dock-h, 0px);
 }
 
-.tabs-app.is-solo {
-  height: auto;
-  min-height: 100dvh;
-}
-
-.tabs-app.is-solo .tabs-page {
-  overflow: visible;
+html:has(.tabs-app:not(.is-solo)) {
+  scroll-padding-bottom: calc(var(--dock-h, 0px) + 1rem);
 }
 
 .tabpage {
@@ -218,7 +211,9 @@ body {
 /* ------------------------------------------------------------ the dock */
 
 .dock {
-  flex: none;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
   background: var(--dock-bg);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);
@@ -573,6 +568,11 @@ body {
 }
 
 /* ------------------------------------------------------------ sheets */
+
+/* The page behind an open sheet stays still. */
+html:has(.sheet-layer) {
+  overflow: hidden;
+}
 
 .sheet-layer {
   position: fixed;
