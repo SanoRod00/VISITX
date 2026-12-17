@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { Hand, RotateCcw } from 'lucide-react';
 import { useSettings } from '../../state/settings';
-import { useTour } from '../../state/tour';
 import type { Stop } from '../../types';
 import { LiveCaptions } from './LiveCaptions';
 import { useStopMedia } from './useStopMedia';
@@ -10,10 +9,10 @@ type Props = { stop: Stop; meta: ReactNode; upNext: ReactNode };
 
 export function SignView({ stop, meta, upNext }: Props) {
   const { calm } = useSettings();
-  const { data } = useTour();
   const { url, loading } = useStopMedia(stop.id, 'sign');
   const videoRef = useRef<HTMLVideoElement>(null);
-  const language = data?.tour.signLanguage.toUpperCase() ?? '';
+  // [Sano] No language name: the tour's signLanguage is not confirmed against the clips (the
+  // provider signs BSL by default), and a visitor must never be told a language we haven't checked.
 
   const replay = () => {
     const video = videoRef.current;
@@ -26,9 +25,9 @@ export function SignView({ stop, meta, upNext }: Props) {
     <>
       <section className="tour-media tour-media-sign" aria-label="Sign language video">
         <span className="tour-media-tag">
-          <span className="tour-media-tag-phone">{language} · Signing</span>
+          <span className="tour-media-tag-phone">Signing</span>
           <span className="tour-media-tag-wide">
-            <Hand aria-hidden="true" size={18} strokeWidth={2} /> Sign language · {language}
+            <Hand aria-hidden="true" size={18} strokeWidth={2} /> Sign language
           </span>
         </span>
         {url ? (
