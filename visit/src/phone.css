@@ -1,0 +1,1230 @@
+/* Phone v3 (docs/design/phone-v3): the tabs, the "Now on tour" bar, sheets, Explore, the
+   format tiles and dark mode. Tokens from docs/design/README.md. The paper-forest screens
+   (Join, Ready, End) keep their own look; dark mode covers the screens below. */
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --surface-2: #eef2ed;
+  --now-bg: #0f3d2e;
+  --now-ink: #fbf7ef;
+  --now-ink-2: #b9cec3;
+  --strip-bg: #fbeedc;
+  --strip-ink: #6b3a04;
+  --dock-bg: rgba(244, 247, 243, 0.9);
+  --danger-ink: #a4161a;
+}
+
+:root[data-calm='true'] {
+  --now-bg: #2c4f42;
+}
+
+/* Dark: the forest bento colours, scoped to the v3 screens so the paper pages stay as drawn. */
+:root[data-theme='dark'] :is(.tabs-app, .format-v3, .preview-sheet) {
+  --bg: #0b2a20;
+  --surface: #12342a;
+  --surface-2: #1a4236;
+  --panel: #12342a;
+  --ink: #fbf7ef;
+  --ink-2: #b9cec3;
+  --ink-muted: #b9cec3;
+  --line: rgba(251, 247, 239, 0.14);
+  --control-line: #8fa89b;
+  --accent: #e4f2ea;
+  --accent-ink: #0b2a20;
+  --accent-soft: #1a4236;
+  --focus: #f2a541;
+  --now-bg: #1f4d3d;
+  --strip-bg: #3a2c12;
+  --strip-ink: #f6d39b;
+  --dock-bg: rgba(11, 42, 32, 0.92);
+  --danger-ink: #ffb4a8;
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'][data-calm='true'] :is(.tabs-app, .format-v3, .preview-sheet) {
+  --bg: #0f2a22;
+  --accent: #d5e3da;
+  --accent-soft: #1b3a30;
+  --now-bg: #1b3a30;
+}
+
+:root[data-theme='dark'] body {
+  background: #0b2a20;
+}
+
+:root[data-theme='dark'] :is(.tabs-app, .format-v3, .preview-sheet) .switch-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+/* ------------------------------------------------------------ shared pieces */
+
+.tabpage-eyebrow {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.tabpage-lede,
+.tabpage-muted {
+  color: var(--ink-2);
+}
+
+.tabpage-pad {
+  padding: 0 1.25rem;
+}
+
+.pill-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.25rem;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pill-button.is-quiet {
+  min-height: 2.75rem;
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--control-line);
+}
+
+.pill-button.is-danger {
+  background: transparent;
+  color: var(--danger-ink);
+  border-color: currentColor;
+}
+
+.pill-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.chip {
+  flex: none;
+  justify-self: start;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.chip.is-now {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* "anywhere", not "break-word": a long unbroken word in a title must also shrink a grid or
+   flex column, or the page grows wider than the phone and the phone zooms out. */
+body {
+  overflow-wrap: anywhere;
+}
+
+/* Press feedback: instant and subtle; never in calm mode or with reduced motion. */
+:is(.format-tile, .upcard, .reply-card-v3, .nowbar-open, .nowbar-play, .pill-button, .tourrow, .stoprow) {
+  transition: transform 120ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-calm='true']) :is(.format-tile, .upcard, .reply-card-v3, .nowbar-play, .pill-button):active {
+    transform: scale(0.97);
+  }
+
+  :root:not([data-calm='true']) :is(.nowbar-open, .tourrow, .stoprow):active {
+    transform: scale(0.985);
+  }
+}
+
+/* ------------------------------------------------------------ the tab shell */
+
+.tabs-app {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* The whole page scrolls; the dock is fixed over its bottom. Every page ends with room for the
+   dock (--dock-h, measured by TabLayout), so its last line scrolls fully above the bar and tabs,
+   at any text size. scroll-padding does the same for a field that gets focus. */
+.tabs-page {
+  padding-bottom: var(--dock-h, 0px);
+}
+
+html:has(.tabs-app:not(.is-solo)) {
+  scroll-padding-bottom: calc(var(--dock-h, 0px) + 1rem);
+}
+
+.tabpage {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 0 1.5rem;
+}
+
+.tabpage-head {
+  display: grid;
+  gap: 0.375rem;
+  padding: 1.5rem 1.25rem 0.5rem;
+}
+
+.tabpage-head h1 {
+  font-size: 1.875rem;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  hyphens: auto;
+}
+
+.tabpage-section {
+  margin-top: 1.5rem;
+}
+
+.tabpage-section > h2 {
+  padding: 0 1.25rem;
+  margin-bottom: 0.75rem;
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.tabpage-problem {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  margin-top: 1rem;
+}
+
+.tabpage-back {
+  margin-top: 2rem;
+}
+
+/* ------------------------------------------------------------ the dock */
+
+.dock {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  background: var(--dock-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 -1px 0 var(--line);
+  padding-top: 0.5rem;
+}
+
+.dock > * {
+  max-width: 40rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dock {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0 0.5rem 0.5rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--strip-bg);
+  color: var(--strip-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.strip-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.nowbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 0.5rem;
+  padding: 0.375rem 0.5rem 0.625rem 0.375rem;
+  border-radius: 1.125rem;
+  background: var(--now-bg);
+  color: var(--now-ink);
+  box-shadow: 0 6px 18px rgba(11, 42, 32, 0.18);
+  overflow: hidden;
+}
+
+.dock .nowbar {
+  margin-left: max(0.5rem, calc((100% - 40rem) / 2));
+  margin-right: max(0.5rem, calc((100% - 40rem) / 2));
+}
+
+.nowbar-open {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nowbar-open:focus-visible,
+.nowbar-play:focus-visible {
+  outline: 3px solid #f2a541;
+  outline-offset: 2px;
+}
+
+/* Icon boxes are in px: they hold no words, so they don't grow with the text size. */
+.nowbar-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.nowbar-thumb video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nowbar-text {
+  display: grid;
+  min-width: 0;
+}
+
+.nowbar-stop {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--now-ink-2);
+}
+
+.nowbar-title {
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.nowbar-play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: #f2a541;
+  color: #16211c;
+  cursor: pointer;
+}
+
+.nowbar-progress {
+  position: absolute;
+  left: 0.875rem;
+  right: 0.875rem;
+  bottom: 0.3125rem;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(251, 247, 239, 0.18);
+}
+
+.nowbar-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #f2a541;
+}
+
+:root[data-calm='true'] .nowbar-progress span,
+:root[data-calm='true'] .nowbar-play {
+  background: #d9b27a;
+}
+
+.tabbar ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 auto;
+  padding: 0.25rem 0.25rem max(0.25rem, env(safe-area-inset-bottom));
+  list-style: none;
+}
+
+.tabbar-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-height: 3.5rem;
+  padding: 0.25rem 0.125rem;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.tabbar-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: 999px;
+}
+
+.tabbar-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.tabbar-tab[aria-current='page'] {
+  color: var(--ink);
+}
+
+.tabbar-tab[aria-current='page'] .tabbar-icon {
+  background: var(--accent-soft);
+}
+
+.tabbar-tab[aria-current='page'] .tabbar-label {
+  font-weight: 800;
+}
+
+/* ------------------------------------------------------------ Tour tab */
+
+.tourhome-live {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.tourhome-live-dot {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+.tourhome-live.is-live .tourhome-live-dot {
+  background: #1d6b38;
+  box-shadow: 0 0 0 3px rgba(29, 107, 56, 0.2);
+}
+
+:root[data-theme='dark'] .tourhome-live.is-live .tourhome-live-dot {
+  background: #8fd3a8;
+}
+
+.shelf {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0 1.25rem 0.25rem;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 1.25rem;
+  scrollbar-width: none;
+}
+
+.shelf::-webkit-scrollbar {
+  display: none;
+}
+
+.shelf > li {
+  flex: 0 0 min(10.5rem, 72%);
+  scroll-snap-align: start;
+}
+
+/* position: relative keeps the card's hidden words inside the scrolling shelf; without it they
+   are placed against the page and widen it, and a phone zooms the whole page out. */
+.upcard {
+  position: relative;
+  display: grid;
+  gap: 0.125rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.upcard img,
+.upcard-blank {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  margin-bottom: 0.5rem;
+  background: var(--surface-2);
+}
+
+.upcard-blank {
+  display: grid;
+  place-items: center;
+  font-family: var(--font-heading);
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+:root[data-calm='true'] .upcard img {
+  filter: saturate(0.55);
+}
+
+.upcard-stop {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.upcard-title {
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.stoplist,
+.tourlist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0.75rem;
+  list-style: none;
+}
+
+.stoprow,
+.linkrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.5rem;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.linkrow {
+  margin: 0 0.75rem;
+  font-weight: 650;
+}
+
+.linkrow span {
+  flex: 1;
+}
+
+.stoprow[aria-current='step'] {
+  background: var(--accent-soft);
+}
+
+.stoprow-num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 0.25rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-weight: 700;
+}
+
+.stoprow-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ sheets */
+
+/* The page behind an open sheet stays still. */
+html:has(.sheet-layer) {
+  overflow: hidden;
+}
+
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 42, 32, 0.45);
+  animation: v3-fade 240ms var(--ease-out);
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 40rem;
+  max-height: calc(100dvh - max(1.5rem, env(safe-area-inset-top)));
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 1.75rem 1.75rem 0 0;
+  animation: v3-rise 300ms var(--ease-drawer);
+}
+
+/* Leaves the way it came, faster than it arrived. */
+.sheet-layer.is-closing .sheet {
+  transform: translateY(100%);
+  transition: transform 200ms var(--ease-out);
+}
+
+.sheet-layer.is-closing .sheet-scrim {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+
+@keyframes v3-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes v3-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.preview-sheet {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.sheet-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sheet-close,
+.tour-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0 1rem 0 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.tour-close {
+  background: var(--panel-2);
+  color: var(--on);
+}
+
+.sheet-note {
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.sheet-title {
+  font-size: 1.75rem;
+  line-height: 1.12;
+}
+
+.sheet-picture {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 1.25rem;
+}
+
+.sheet-text {
+  font-size: 1.125rem;
+  line-height: 1.55;
+}
+
+.sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* The full stop (TourScreen) keeps its bento look inside the sheet. */
+.stop-sheet {
+  max-width: none;
+  height: calc(100dvh - max(1.5rem, env(safe-area-inset-top)));
+}
+
+.stop-sheet > .tour {
+  min-height: 100%;
+}
+
+.stop-sheet .tour-shell {
+  min-height: 100%;
+  padding-top: 14px;
+}
+
+.stop-sheet .tour-controls {
+  bottom: 0;
+}
+
+/* ------------------------------------------------------------ Format choice */
+
+.format-v3 {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 34rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+  align-content: start;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] .format-v3 {
+  max-width: none;
+  padding-left: max(1rem, calc((100% - 32rem) / 2));
+  padding-right: max(1rem, calc((100% - 32rem) / 2));
+}
+
+.format-v3 h1 {
+  font-size: 1.75rem;
+  line-height: 1.12;
+  hyphens: auto;
+}
+
+.format-v3 .tabpage-lede {
+  margin-bottom: 0.75rem;
+}
+
+.format-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* Five tiles: Text spans the row. */
+.format-tile-item.is-text {
+  grid-column: 1 / -1;
+}
+
+.format-tile {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.25rem;
+  width: 100%;
+  height: 100%;
+  min-height: 9.5rem;
+  padding: 1rem;
+  border: 0;
+  border-radius: 1.375rem;
+  background: var(--tile);
+  color: #ffffff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.is-text > .format-tile {
+  min-height: 6rem;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+/* A quiet echo of a circle in the corner. Decorative. */
+.format-tile::after {
+  content: '';
+  position: absolute;
+  right: -1.75rem;
+  bottom: -1.75rem;
+  width: 6.5rem;
+  height: 6.5rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 0 1rem rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+}
+
+.format-tile-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.format-tile-text {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.format-tile-label {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.format-tile-line {
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.format-tile-check {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--tile);
+}
+
+.format-tile[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 6px var(--tile);
+}
+
+/* Calm: tinted paper, a coloured edge, coloured words (each at least 5:1). */
+:root[data-calm='true'] .format-tile {
+  background: var(--tile-tint);
+  color: var(--tile);
+  box-shadow: inset 0 0 0 2px var(--tile-light);
+}
+
+:root[data-calm='true'] .format-tile[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 4px var(--tile);
+}
+
+:root[data-calm='true'] .format-tile::after {
+  display: none;
+}
+
+:root[data-calm='true'] .format-tile-icon {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+:root[data-calm='true'] .format-tile-line {
+  color: #3e4943;
+}
+
+:root[data-calm='true'] .format-tile-check {
+  background: var(--tile);
+  color: #ffffff;
+}
+
+:root[data-calm='true'][data-theme='dark'] .format-tile {
+  background: var(--surface);
+  color: var(--tile-light);
+}
+
+:root[data-calm='true'][data-theme='dark'] .format-tile-line {
+  color: var(--ink-2);
+}
+
+:root[data-calm='true'][data-theme='dark'] .format-tile-icon {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* ------------------------------------------------------------ Explore */
+
+.tourrow {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tourrow-cover {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.tourrow-cover.is-museum {
+  background: linear-gradient(140deg, #8a3b12, #5c2710);
+}
+
+.tourrow-cover.is-park {
+  background: linear-gradient(140deg, #2f6b3a, #163d25);
+}
+
+.tourrow-cover.is-city-walk {
+  background: linear-gradient(140deg, #2b4a6b, #172b40);
+}
+
+.tourrow-cover.is-event {
+  background: linear-gradient(140deg, #6b2a55, #3f1733);
+}
+
+.tourrow-cover.is-other {
+  background: linear-gradient(140deg, #4a5560, #2b333b);
+}
+
+:root[data-calm='true'] .tourrow-cover {
+  filter: saturate(0.4);
+}
+
+.tourrow-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.125rem;
+}
+
+.tourrow-title {
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.tourrow-venue,
+.tourrow-code {
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.tourrow-go {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.explore-empty {
+  font-size: 0.9375rem;
+}
+
+.join-explore {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+/* ------------------------------------------------------------ Ask guide */
+
+.reply-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.5rem 1.25rem 0;
+  list-style: none;
+}
+
+.reply-card-v3 {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  height: 100%;
+  min-height: 5.5rem;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 1.125rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reply-card-v3.is-need-break {
+  border-width: 2px;
+}
+
+.reply-card-v3.is-help {
+  border: 2px solid currentColor;
+  color: var(--danger-ink);
+}
+
+.reply-card-v3:disabled {
+  opacity: 0.6;
+}
+
+.reply-type {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+  margin: 1.25rem 1.25rem 0;
+  font-weight: 650;
+}
+
+.reply-type-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.reply-type input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border: 2px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* ------------------------------------------------------------ Settings */
+
+.settings-v3 {
+  display: grid;
+  gap: 1.25rem;
+  padding: 0 1.25rem;
+}
+
+.settings-v3 section {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.settings-v3 h2 {
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.125rem;
+  background: var(--surface);
+}
+
+.settings-format-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: #ffffff;
+}
+
+.settings-row-text {
+  flex: 1 1 6rem;
+  min-width: 0;
+  font-weight: 650;
+}
+
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.125rem;
+  background: var(--surface);
+}
+
+.segmented legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.25rem;
+  font-weight: 650;
+}
+
+.segmented label {
+  position: relative;
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmented span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 3.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 2px solid var(--control-line);
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.segmented input:checked + span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.segmented input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.segmented-hint {
+  width: 100%;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------ 200% text */
+
+:root[data-large-text='true'] :is(.format-tiles, .reply-cards) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-large-text='true'] .format-tile {
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.875rem;
+}
+
+:root[data-large-text='true'] .format-tile::after {
+  display: none;
+}
+
+:root[data-large-text='true'] .shelf > li {
+  flex-basis: 85%;
+}
+
+/* Four labels at 200% don't fit one row on a phone: two rows of two, the icon beside the word. */
+:root[data-large-text='true'] .tabbar ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:root[data-large-text='true'] .tabbar-tab {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  min-height: 48px;
+  padding: 0 0.25rem;
+}
+
+:root[data-large-text='true'] .tabbar-icon {
+  flex: none;
+  width: 40px;
+}
+
+:root[data-large-text='true'] .tabbar-label {
+  min-width: 0;
+  text-align: left;
+}
+
+/* The bar at 200%: the format icon is decoration, so it goes and the words get the room. The title
+   keeps two lines; the whole title is in the full stop, one tap away. */
+:root[data-large-text='true'] .nowbar-thumb {
+  display: none;
+}
+
+:root[data-large-text='true'] .nowbar-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+:root[data-large-text='true'] .dock {
+  padding-top: 0.25rem;
+}
+
+/* The full stop's Find exhibit and Describe: one per row at large text, so neither leaves the screen. */
+:root[data-large-text='true'] .tour-tool-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ------------------------------------------------------------ calm and reduced motion */
+
+:root[data-calm='true'] :is(.sheet, .sheet-scrim, .format-tile, .upcard, .reply-card-v3, .nowbar-open, .nowbar-play, .pill-button, .tourrow, .stoprow) {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.sheet, .sheet-scrim, .format-tile, .upcard, .reply-card-v3, .nowbar-open, .nowbar-play, .pill-button, .tourrow, .stoprow) {
+    animation: none;
+    transition: none;
+  }
+}

@@ -2,7 +2,8 @@
 code and how many of its stops are ready. Each row opens the tour's stop
 review. Tables are created on the Setup page, never here."""
 from workpeg.ui import (
-    App, State, Padding, Column, Row, Spacer, Container, Text, Button, Table,
+    App, State, Padding, Column, Row, Spacer, Container, Text, Button, Select,
+    Table,
     TableHeader, TableRow, TableCell, biz_url, navigate, on_table_change,
     set_title,
     Theme, set_color_scheme, set_theme, store, viewport, workpeg,
@@ -22,7 +23,18 @@ class ToursPage(App):
     t_venues = State("")
     t_tours = State("")
     t_stops = State("")
-    tours = State([])          # [{ref, title, venue, code, stops, ready}]
+    tours = State([])          # [{id, ref, title, venue, code, type, stops, ready}]
+    rows = State([])           # the tour rows as the server holds them
+    saving = State(False)
+    # A tour's optional type, for the visit app's Explore tab (docs/SPEC.md).
+    type_options = State([
+        {"value": "museum", "label": "Museum"},
+        {"value": "park", "label": "Park or trek"},
+        {"value": "city-walk", "label": "City walk"},
+        {"value": "event", "label": "Event"},
+        {"value": "other", "label": "Other"},
+    ])
+    saved_note = State("")
     full = State(False)        # a read came back full: there may be more
     loading = State(True)
     needs_setup = State(False)
@@ -63,8 +75,11 @@ class ToursPage(App):
                                                limit=ROW_WINDOW)
                 self.full = (len(tours) == ROW_WINDOW
                              or len(stops) == ROW_WINDOW)
+                self.rows = tours
                 self.tours = [{
+                    "id": t["id"],
                     "ref": t["data"]["ref"],
+                    "type": t["data"].get("type", "") or "",
                     "title": t["data"]["title"],
                     "code": t["data"]["join_code"],
                     "venue": next((v["data"]["name"] for v in venues
@@ -84,6 +99,28 @@ class ToursPage(App):
 
     async def retry(self):
         self.loading = True
+        await self.load()
+
+    async def set_type(self, row_id, value):
+        """Save a tour's type. data is replaced whole, so copy every column
+        and change only type. Phones see it after the next Publish."""
+        if self.saving or self.t_tours == "":
+            return
+        row = next((r for r in self.rows if r["id"] == row_id), None)
+        if row is None:
+            return
+        self.saving = True
+        data = {}
+        for key in row["data"]:
+            data[key] = row["data"][key]
+        data["type"] = value
+        try:
+            await workpeg.update_row(self.t_tours, row_id, {"data": data})
+            self.saved_note = ("Type saved. Publish the tour again so "
+                               "phones see it.")
+        except Exception as e:
+            self.error = e.message
+        self.saving = False
         await self.load()
 
     def open_setup(self):
@@ -149,6 +186,9 @@ class ToursPage(App):
                                  variant="muted"),
                             gap=16, align="center",
                         ),
+                        Select(options=self.type_options, value=t["type"],
+                               placeholder="Not set (Other)", label="Type",
+                               on_change=lambda v: self.set_type(t["id"], v)),
                         Row(
                             Button("Review stops", variant="outline-gray",
                                    icon="chevron-right",
@@ -169,6 +209,7 @@ class ToursPage(App):
                     TableCell(title="Tour"),
                     TableCell(title="Venue"),
                     TableCell(title="Join code"),
+                    TableCell(title="Type"),
                     TableCell(title="Stops ready"),
                     TableCell(title=""),
                 ),
@@ -176,6 +217,10 @@ class ToursPage(App):
                     TableCell(Text(t["title"], weight="medium")),
                     TableCell(Text(t["venue"], variant="muted")),
                     TableCell(Text(t["code"], variant="code")),
+                    TableCell(Select(options=self.type_options, value=t["type"],
+                                     placeholder="Not set (Other)",
+                                     on_change=lambda v: self.set_type(
+                                         t["id"], v))),
                     TableCell(Text(f"{t['ready']} of {t['stops']}")),
                     TableCell(
                         Button("Review stops", variant="outline-gray",
@@ -189,7 +234,9 @@ class ToursPage(App):
             )
 
     def footer(self):
-        if self.full:
+        if self.saved_note != "":
+            return Text(self.saved_note, variant="caption")
+        elif self.full:
             return Row(
                 Text(f"Showing the first {len(self.tours)} tours; some "
                      "counts may be incomplete.", variant="caption"),

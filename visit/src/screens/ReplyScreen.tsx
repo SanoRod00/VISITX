@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import {
   CircleQuestionMark,
   Coffee,
@@ -10,7 +10,6 @@ import {
   ThumbsDown,
   ThumbsUp,
   TriangleAlert,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FORMATS } from '../components/formats';
@@ -30,13 +29,12 @@ const CARDS = [
   { id: 'help', label: 'Help', icon: TriangleAlert },
 ];
 
-const TITLE = 'Reply to your guide';
+const TITLE = 'Ask your guide';
 
-// V5: a sheet over the dark tour.
+// V5, the Ask guide tab: reply cards and a typed message.
 export function ReplyScreen() {
   const { data, started } = useTour();
   const { format } = useSettings();
-  const navigate = useNavigate();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -71,60 +69,49 @@ export function ReplyScreen() {
   };
 
   return (
-    <div className="reply-page" data-format={format ?? undefined} style={{ '--fmt': fmt.color } as CSSProperties}>
-      <div className="reply-behind" aria-hidden="true" />
-      <main className="reply-sheet">
-        <span className="reply-handle" aria-hidden="true" />
-        <div className="reply-head">
-          <div className="reply-title">
-            <h1 ref={headingRef} tabIndex={-1}>
-              {TITLE}
-            </h1>
-            <p>Tap a card, or type a message</p>
-          </div>
-          <button className="reply-close" onClick={() => navigate('/tour')} aria-label="Back to the tour">
-            <X aria-hidden="true" size={20} strokeWidth={2.2} />
+    <main className="tabpage reply-tab" data-format={format ?? undefined} style={{ '--fmt': fmt.color } as CSSProperties}>
+      <header className="tabpage-head">
+        <h1 ref={headingRef} tabIndex={-1}>
+          {TITLE}
+        </h1>
+        <p className="tabpage-lede">Tap a card, or type a message. Your guide sees it straight away.</p>
+      </header>
+
+      <ul className="reply-cards" role="list">
+        {CARDS.map((card) => {
+          const Icon = card.icon;
+          return (
+            <li key={card.id}>
+              <button
+                className={`reply-card-v3 is-${card.id}`}
+                onClick={() => send({ cardId: card.id })}
+                disabled={sending}
+              >
+                <Icon aria-hidden="true" size={26} strokeWidth={2} />
+                <span>{card.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <form onSubmit={onSubmit} className="reply-type">
+        <label htmlFor="reply-text">Type a message</label>
+        <div className="reply-type-row">
+          <input
+            id="reply-text"
+            value={text}
+            maxLength={280}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="How long is the walk?"
+            autoComplete="off"
+          />
+          <button className="pill-button" type="submit" disabled={sending || !text.trim()}>
+            <Send aria-hidden="true" size={20} strokeWidth={2.2} />
+            Send
           </button>
         </div>
-
-        <ul className="reply-grid" role="list">
-          {CARDS.map((card) => {
-            const Icon = card.icon;
-            return (
-              <li key={card.id}>
-                <button className="reply-card" onClick={() => send({ cardId: card.id })} disabled={sending}>
-                  <Icon
-                    aria-hidden="true"
-                    size={24}
-                    strokeWidth={2}
-                    className={card.id === 'help' ? 'reply-icon-help' : undefined}
-                  />
-                  <span>{card.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-
-        <form onSubmit={onSubmit} className="reply-form">
-          <label htmlFor="reply-text" className="reply-label">
-            Or type a message
-          </label>
-          <div className="reply-row">
-            <input
-              id="reply-text"
-              className="reply-input"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="How long is the walk?"
-              autoComplete="off"
-            />
-            <button className="reply-send" type="submit" disabled={sending || !text.trim()} aria-label="Send message">
-              <Send aria-hidden="true" size={20} strokeWidth={2.2} />
-            </button>
-          </div>
-        </form>
-      </main>
-    </div>
+      </form>
+    </main>
   );
 }

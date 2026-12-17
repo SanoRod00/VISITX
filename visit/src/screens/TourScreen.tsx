@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MessageSquare, Settings, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, MessageSquare } from 'lucide-react';
+import { linkDown } from '../components/ConnectionStrip';
 import { FORMATS } from '../components/formats';
+import { Sheet } from '../components/Sheet';
 import { useSettings } from '../state/settings';
 import { useTour } from '../state/tour';
 import type { ConnectionStatus } from '../types';
@@ -12,22 +14,20 @@ import { pictureCount } from './tour/pictureGuide';
 import { SignView } from './tour/SignView';
 import { TextView } from './tour/TextView';
 
-const STATUS_TEXT: Record<ConnectionStatus, string> = {
-  live: 'Live',
-  reconnecting: 'Reconnecting',
-  offline: 'Offline',
-};
-
-function Status({ status }: { status: ConnectionStatus }) {
+// [Sano] One wording with the strip: "Reconnecting…" exactly while the strip shows.
+function Status({ status, everLive }: { status: ConnectionStatus; everLive: boolean }) {
+  const down = linkDown(status, everLive);
+  const text = down ? 'Reconnecting…' : status === 'live' ? 'Live' : 'Waiting';
   return (
-    <span className={`tour-status is-${status}`}>
+    <span className={`tour-status is-${down ? 'reconnecting' : status}`}>
       <span className="tour-status-dot" aria-hidden="true" />
-      {STATUS_TEXT[status]}
+      {text}
     </span>
   );
 }
 
-// V4: same structure for every format, only the main area changes.
+// V4, the full stop: same structure for every format, only the main area changes. Phone v3 opens
+// it as a sheet from the "Now on tour" bar (/tour/stop), over the Tour tab.
 export function TourScreen() {
   const { format } = useSettings();
   const tour = useTour();
@@ -35,8 +35,6 @@ export function TourScreen() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const firstStop = useRef(true);
-  // Set while leaving, so the not-started guard below doesn't send the visitor to Join instead.
-  const [leaving, setLeaving] = useState(false);
   // Picture guide only: which of the stop's pictures is showing.
   const [picture, setPicture] = useState({ position: tour.position, index: 0 });
   const [seenPosition, setSeenPosition] = useState(tour.position);
@@ -73,7 +71,6 @@ export function TourScreen() {
     );
   }, [tour.position]);
 
-  if (leaving) return null;
   if (!tour.data || !tour.started) return <Navigate to="/" replace />;
   if (!format) return <Navigate to="/format" replace />;
 
@@ -111,11 +108,10 @@ export function TourScreen() {
     ? tour.position >= total && pictureIndex >= pictures - 1
     : tour.position >= total;
 
-  // V9 is where a visit ends; the downloaded trip pack stays on the phone.
-  const leaveTour = () => {
-    setLeaving(true);
-    tour.leave();
-    navigate('/end');
+  // Back to the Tour tab, with focus on the bar that opened the stop.
+  const backToTabs = () => {
+    navigate('/tour');
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.nowbar-open')?.focus());
   };
 
   // Shown in the stop card on a laptop; the phone shows the same facts at the top.
@@ -124,7 +120,7 @@ export function TourScreen() {
       <span>
         {tour.data.tour.title} · Stop {tour.position} of {total}
       </span>
-      <Status status={tour.status} />
+      <Status status={tour.status} everLive={tour.everLive} />
     </div>
   );
   const later = stops.filter((s) => s.position > tour.position).slice(0, 2);
@@ -139,144 +135,121 @@ export function TourScreen() {
       </ul>
     ) : null;
 
+  const tourTitle = tour.data.tour.title;
   return (
-    <div className="tour" data-format={format}>
-      <div className="tour-shell">
-        <nav className="tour-rail" aria-label="Stops">
-          <button type="button" className="tour-rail-mark" onClick={leaveTour} aria-label="Leave the tour">
-            <X aria-hidden="true" size={26} strokeWidth={2.6} />
-          </button>
-          <div className="tour-rail-stops">
-            <ol>
-              {stops.map((s) => (
-                <li key={s.id}>
+    <Sheet label={`Stop ${tour.position}: ${stop?.title ?? tourTitle}`} onClose={backToTabs} className="stop-sheet">
+      {(close) => (
+        <div className="tour" data-format={format}>
+          <div className="tour-shell">
+            <div className="tour-body">
+              <header className="tour-top">
+                <button type="button" className="tour-close" onClick={close}>
+                  <ChevronDown aria-hidden="true" size={20} strokeWidth={2.4} />
+                  Close
+                </button>
+                <span className="tour-format">
+                  <FormatIcon aria-hidden="true" size={17} strokeWidth={2} />
+                  {fmt.label}
+                </span>
+                <Status status={tour.status} everLive={tour.everLive} />
+              </header>
+
+              <div className="tour-heading">
+                <h1 ref={headingRef} tabIndex={-1}>
+                  {tourTitle}
+                </h1>
+                <p>
+                  Stop {tour.position} of {total}
+                </p>
+              </div>
+              <div className="tour-steps" aria-hidden="true">
+                {stops.map((s) => (
+                  <span key={s.id} className={s.position <= tour.position ? 'is-done' : undefined} />
+                ))}
+              </div>
+
+              {!tour.followGuide && tour.guidePosition !== tour.position && (
+                <div className="tour-banner">
+                  <p>The guide is at stop {tour.guidePosition}.</p>
                   <button
                     type="button"
-                    className="tour-rail-stop"
-                    onClick={() => jumpTo(s.position)}
-                    aria-current={s.position === tour.position ? 'step' : undefined}
-                    aria-label={`Stop ${s.position}: ${s.title}`}
+                    className="tour-pill-button"
+                    onClick={() => tour.setFollowGuide(true)}
                   >
-                    {s.position}
+                    Go there
                   </button>
-                </li>
-              ))}
-            </ol>
-            <Link to="/settings" className="tour-icon-link" aria-label="Settings">
-              <Settings aria-hidden="true" size={20} strokeWidth={2} />
-            </Link>
-          </div>
-        </nav>
+                </div>
+              )}
 
-        <div className="tour-body">
-          <header className="tour-top">
-            <button type="button" className="tour-icon-link tour-leave" onClick={leaveTour} aria-label="Leave the tour">
-              <X aria-hidden="true" size={20} strokeWidth={2.4} />
-            </button>
-            <span className="tour-format">
-              <FormatIcon aria-hidden="true" size={17} strokeWidth={2} />
-              {fmt.label}
-            </span>
-            <Status status={tour.status} />
-            <Link to="/settings" className="tour-icon-link" aria-label="Settings">
-              <Settings aria-hidden="true" size={20} strokeWidth={2} />
-            </Link>
-          </header>
-
-          <div className="tour-heading">
-            <h1 ref={headingRef} tabIndex={-1}>
-              {tour.data.tour.title}
-            </h1>
-            <p>
-              Stop {tour.position} of {total}
-            </p>
-          </div>
-          <div className="tour-steps" aria-hidden="true">
-            {stops.map((s) => (
-              <span key={s.id} className={s.position <= tour.position ? 'is-done' : undefined} />
-            ))}
-          </div>
-
-          {!tour.followGuide && tour.guidePosition !== tour.position && (
-            <div className="tour-banner">
-              <p>The guide is at stop {tour.guidePosition}.</p>
-              <button
-                type="button"
-                className="tour-pill-button"
-                onClick={() => tour.setFollowGuide(true)}
-              >
-                Go there
-              </button>
-            </div>
-          )}
-
-          <div className="tour-stage" ref={stageRef}>
-            {stop ? (
-              <>
-                {format === 'sign' && <SignView stop={stop} meta={meta} upNext={upNext} />}
-                {format === 'audio' && <AudioView stop={stop} meta={meta} upNext={upNext} />}
-                {format === 'picture' && (
-                  <PictureView
-                    stop={stop}
-                    meta={meta}
-                    upNext={upNext}
-                    pictureIndex={pictureIndex}
-                    stopCount={total}
-                    onNext={() => !nextDisabled && pictureStep(1)}
-                    onBack={() => !backDisabled && pictureStep(-1)}
-                  />
+              <div className="tour-stage" ref={stageRef}>
+                {stop ? (
+                  <>
+                    {format === 'sign' && <SignView stop={stop} meta={meta} upNext={upNext} />}
+                    {format === 'audio' && <AudioView stop={stop} meta={meta} upNext={upNext} />}
+                    {format === 'picture' && (
+                      <PictureView
+                        stop={stop}
+                        meta={meta}
+                        upNext={upNext}
+                        pictureIndex={pictureIndex}
+                        stopCount={total}
+                        onNext={() => !nextDisabled && pictureStep(1)}
+                        onBack={() => !backDisabled && pictureStep(-1)}
+                      />
+                    )}
+                    {format === 'captions' && <CaptionsView stop={stop} meta={meta} upNext={upNext} />}
+                    {format === 'text' && <TextView stop={stop} meta={meta} upNext={upNext} />}
+                  </>
+                ) : (
+                  <section className="tour-card">
+                    <p className="tour-waiting">Waiting for the guide to start…</p>
+                  </section>
                 )}
-                {format === 'captions' && <CaptionsView stop={stop} meta={meta} upNext={upNext} />}
-                {format === 'text' && <TextView stop={stop} meta={meta} upNext={upNext} />}
-              </>
-            ) : (
-              <section className="tour-card">
-                <p className="tour-waiting">Waiting for the guide to start…</p>
-              </section>
-            )}
 
-            <nav className="tour-controls" aria-label="Tour controls">
-              <label className="tour-follow">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={tour.followGuide}
-                  onChange={(e) => tour.setFollowGuide(e.target.checked)}
-                />
-                <span className="tour-follow-track" aria-hidden="true">
-                  <span className="tour-follow-thumb" />
-                </span>
-                <span className="tour-follow-text">
-                  Follow the guide
-                  <span className="tour-follow-hint">Move to each stop when the guide does</span>
-                </span>
-              </label>
-              <div className="tour-buttons">
-                <button
-                  className="tour-nav tour-nav-back"
-                  onClick={() => (isPicture ? pictureStep(-1) : step(-1))}
-                  disabled={backDisabled}
-                >
-                  <ChevronLeft aria-hidden="true" size={18} strokeWidth={2.2} />
-                  Back
-                </button>
-                <Link to="/reply" className="tour-reply">
-                  <MessageSquare aria-hidden="true" size={18} strokeWidth={2.2} />
-                  Reply
-                </Link>
-                <button
-                  className="tour-nav tour-nav-next"
-                  onClick={() => (isPicture ? pictureStep(1) : step(1))}
-                  disabled={nextDisabled}
-                >
-                  Next
-                  <ChevronRight aria-hidden="true" size={18} strokeWidth={2.2} />
-                </button>
+                <nav className="tour-controls" aria-label="Tour controls">
+                  <label className="tour-follow">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={tour.followGuide}
+                      onChange={(e) => tour.setFollowGuide(e.target.checked)}
+                    />
+                    <span className="tour-follow-track" aria-hidden="true">
+                      <span className="tour-follow-thumb" />
+                    </span>
+                    <span className="tour-follow-text">
+                      Follow the guide
+                      <span className="tour-follow-hint">Move to each stop when the guide does</span>
+                    </span>
+                  </label>
+                  <div className="tour-buttons">
+                    <button
+                      className="tour-nav tour-nav-back"
+                      onClick={() => (isPicture ? pictureStep(-1) : step(-1))}
+                      disabled={backDisabled}
+                    >
+                      <ChevronLeft aria-hidden="true" size={18} strokeWidth={2.2} />
+                      Back
+                    </button>
+                    <Link to="/reply" className="tour-reply">
+                      <MessageSquare aria-hidden="true" size={18} strokeWidth={2.2} />
+                      Reply
+                    </Link>
+                    <button
+                      className="tour-nav tour-nav-next"
+                      onClick={() => (isPicture ? pictureStep(1) : step(1))}
+                      disabled={nextDisabled}
+                    >
+                      Next
+                      <ChevronRight aria-hidden="true" size={18} strokeWidth={2.2} />
+                    </button>
+                  </div>
+                </nav>
               </div>
-            </nav>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      )}
+    </Sheet>
   );
 }

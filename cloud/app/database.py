@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS tours (
   sign_language TEXT NOT NULL,
   fingerprint TEXT NOT NULL,
   visit_info TEXT,
+  tour_type TEXT,
   published_at TEXT NOT NULL,
   PRIMARY KEY (business_id, ref)
 );
@@ -108,6 +109,8 @@ class Database:
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tours)")}
             if "visit_info" not in columns:  # databases made before the column
                 connection.execute("ALTER TABLE tours ADD COLUMN visit_info TEXT")
+            if "tour_type" not in columns:  # databases made before the column
+                connection.execute("ALTER TABLE tours ADD COLUMN tour_type TEXT")
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -150,7 +153,7 @@ class Database:
         with self.connection() as connection:
             tour = connection.execute(
                 "SELECT business_id, ref, join_code, title, venue_name, sign_language, "
-                "visit_info FROM tours WHERE join_code = ?",
+                "visit_info, tour_type FROM tours WHERE join_code = ?",
                 (join_code.upper(),),
             ).fetchone()
             if tour is None:
@@ -171,6 +174,7 @@ class Database:
                 "venue": tour["venue_name"],
                 "joinCode": tour["join_code"],
                 "signLanguage": tour["sign_language"],
+                "type": tour["tour_type"] or "other",
             },
             "stops": [json.loads(stop["body"]) for stop in stops],
             "visitInfo": json.loads(tour["visit_info"]) if tour["visit_info"] else None,
@@ -180,6 +184,19 @@ class Database:
                 else None
             ),
         }
+
+    def published_tours(self) -> list[dict[str, str]]:
+        """Every published tour, for Explore: no stops, no business."""
+        with self.connection() as connection:
+            rows = connection.execute(
+                "SELECT join_code, title, venue_name, tour_type FROM tours "
+                "ORDER BY title COLLATE NOCASE, join_code"
+            ).fetchall()
+        return [
+            {"code": row["join_code"], "title": row["title"], "venue": row["venue_name"],
+             "type": row["tour_type"] or "other"}
+            for row in rows
+        ]
 
     # ---- studio: tours ---------------------------------------------------
 
@@ -209,16 +226,17 @@ class Database:
                         "fingerprint": tour["fingerprint"], "unchanged": True}
             connection.execute(
                 "INSERT INTO tours (business_id, ref, join_code, title, venue_name, sign_language, "
-                "fingerprint, visit_info, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "fingerprint, visit_info, tour_type, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(business_id, ref) DO UPDATE SET join_code = excluded.join_code, "
                 "title = excluded.title, venue_name = excluded.venue_name, "
                 "sign_language = excluded.sign_language, fingerprint = excluded.fingerprint, "
-                "visit_info = excluded.visit_info, "
+                "visit_info = excluded.visit_info, tour_type = excluded.tour_type, "
                 "published_at = excluded.published_at",
                 (business_id, ref, code, tour["title"], tour["venue"]["name"],
                  tour["signLanguage"], tour["fingerprint"],
                  json.dumps(tour["visitInfo"], separators=(",", ":"))
                  if tour.get("visitInfo") else None,
+                 tour.get("type"),
                  now_iso()),
             )
             connection.execute(

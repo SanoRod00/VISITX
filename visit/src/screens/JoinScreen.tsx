@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, TriangleAlert, X } from 'lucide-react';
 import { fetchTour, TourNotFoundError } from '../api';
 import { ForestCutout } from '../components/ForestCutout';
@@ -124,6 +124,11 @@ export function JoinScreen() {
                 {!loading && <ArrowRight aria-hidden="true" size={20} strokeWidth={2.4} />}
               </button>
               <p className="join-hint">Or scan the QR code your guide shows you</p>
+              <p className="join-hint">
+                <Link to="/explore" className="join-explore">
+                  Browse tours you can join
+                </Link>
+              </p>
             </form>
           </div>
         </div>

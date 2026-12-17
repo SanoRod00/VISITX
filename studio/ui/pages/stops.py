@@ -914,6 +914,9 @@ class StopsPage(App):
             # "Know before you go" as the column holds it: JSON text, which
             # the cloud reads and checks; "" when the tour has none.
             "visitInfo": self.blank(tour["data"].get("visit_info", "")),
+            # For Explore: museum, park, city-walk, event or other; "" when
+            # the tour has none (the cloud lists it as other).
+            "type": self.blank(tour["data"].get("type", "")),
         }
         body["fingerprint"] = self.hash_codes(codec.codes(json.dumps(body)))
         return body

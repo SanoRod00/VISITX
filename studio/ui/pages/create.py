@@ -73,6 +73,15 @@ class CreatePage(App):
     venue_options = State([])  # [{value: venue ref, label: name}]
     venue = State("")
     sign_language = State("asl")
+    tour_type = State("")
+    # A tour's optional type, for the visit app's Explore tab (docs/SPEC.md).
+    type_options = State([
+        {"value": "museum", "label": "Museum"},
+        {"value": "park", "label": "Park or trek"},
+        {"value": "city-walk", "label": "City walk"},
+        {"value": "event", "label": "Event"},
+        {"value": "other", "label": "Other"},
+    ])
     title = State("")
     text = State("")
     title_error = State("")
@@ -151,6 +160,9 @@ class CreatePage(App):
 
     def set_sign_language(self, value):
         self.sign_language = value
+
+    def set_tour_type(self, value):
+        self.tour_type = value
 
     # ---- Recording ---------------------------------------------------------
 
@@ -471,6 +483,7 @@ class CreatePage(App):
                     "data": {"ref": ref, "venue_id": self.venue,
                              "title": name, "join_code": code,
                              "sign_language": self.sign_language,
+                             "type": self.tour_type,
                              "status": ("processing" if HOOK_PREPARES
                                         else "review"),
                              "source_text": source,
@@ -573,6 +586,10 @@ class CreatePage(App):
                         label="Sign language")),
                     gap=16,
                 ),
+                Select(options=self.type_options, value=self.tour_type,
+                       on_change=self.set_tour_type, label="Type",
+                       placeholder="Not set (shows as Other)",
+                       hint="Visitors find the tour under this in Explore."),
                 Container(
                     Column(
                         Row(
