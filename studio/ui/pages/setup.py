@@ -36,6 +36,14 @@ drawing at /media/gor1-picture-sN.svg (scripts/gor1_pictures.py copies them
 into cloud/media), and sign rows for the clips make_demo_clips.py --tour
 saved. Her own sign-sN.mp4 files are placeholders and are never used.
 
+"Load TREK1 tour" loads the fourth demo tour from
+docs/demo/gorilla-trekking.json (Gorilla trekking briefing, join code TREK1,
+sign language asl, six stops). "Make TREK1 stops ready" writes mock audio
+rows, Teta's GOR1 drawings as the pictures of stops 1, 3, 4, 5 and 6 (stop 2
+keeps its picture steps), and sign rows for the clips make_demo_clips.py
+--tour docs/demo/gorilla-trekking.json saved. Its type, park, is written too;
+a tours table without the Type column drops it.
+
 Each demo tour also gets "Know before you go" (the optional visit_info
 column on visitx-tours, JSON text) from visitInfo in its docs/demo file,
 only while that column is blank. Set up adds the column to an older table.
@@ -88,6 +96,12 @@ GOR_VENUE_REF = "volcanoes-demo"
 GOR_TOUR_REF = "gorilla-trek-briefing"
 GOR_JOIN_CODE = "GOR1"
 
+# The fourth demo tour, from docs/demo/gorilla-trekking.json.
+TREK_VENUE_REF = "volcanoes-national-park-demo"
+TREK_TOUR_REF = "gorilla-trekking-briefing"
+TREK_JOIN_CODE = "TREK1"
+TREK_STOP_COUNT = 6
+
 # A tour's optional "Know before you go", in visit_info as JSON text:
 # {"areas": [{"name", "photo", "description", "loud", "bright", "busy"}],
 #  "quietSpace": "..."}, loud, bright and busy from 1 to 3 (docs/SPEC.md).
@@ -102,6 +116,7 @@ VISIT_INFO_HELP = ("Know before you go, as JSON: areas (name, photo, "
 DEMO_VISIT_INFO = "{\"quietSpace\":\"Tell your guide if you need a break, and they will take you somewhere quiet. CHECK: ask the museum which room visitors can rest in.\",\"areas\":[{\"name\":\"Entrance hall\",\"photo\":\"\",\"description\":\"You meet your guide and your group here. The floor is smooth and flat.\",\"loud\":2,\"bright\":2,\"busy\":2},{\"name\":\"Exhibition rooms\",\"photo\":\"\",\"description\":\"The royal drum and the map of Rwanda are here. People speak quietly.\",\"loud\":1,\"bright\":2,\"busy\":2},{\"name\":\"Exits\",\"photo\":\"\",\"description\":\"Exit signs show the way out. Your guide walks out with you if there is an alarm.\",\"loud\":1,\"bright\":2,\"busy\":1}]}"
 HACK_VISIT_INFO = "{\"quietSpace\":\"Tell a guide or an organiser if you need a quiet place. A quieter spot is [QUIET SPOT].\",\"areas\":[{\"name\":\"Welcome desk\",\"photo\":\"\",\"description\":\"Collect your badge here and ask the organisers for help.\",\"loud\":2,\"bright\":2,\"busy\":2},{\"name\":\"Build area\",\"photo\":\"\",\"description\":\"Team tables with laptops and bright screens. Cables run along the floor, and people sometimes cheer.\",\"loud\":2,\"bright\":3,\"busy\":3},{\"name\":\"Stage\",\"photo\":\"\",\"description\":\"Teams present to the judges here. Microphones and speakers can be loud, and people clap after each talk.\",\"loud\":3,\"bright\":2,\"busy\":3}]}"
 GOR_VISIT_INFO = "{\"quietSpace\":\"The bench behind the briefing hut. Tell the ranger and you can rest there at any time.\",\"areas\":[{\"name\":\"Briefing hut\",\"photo\":\"/media/gor1-picture-s1.svg\",\"description\":\"You meet your group and the ranger here. It is outdoors and under a roof.\",\"loud\":2,\"bright\":2,\"busy\":3},{\"name\":\"Forest walk\",\"photo\":\"/media/gor1-picture-s2.svg\",\"description\":\"A walk of about one hour on a muddy path. The ranger walks in front.\",\"loud\":1,\"bright\":1,\"busy\":2},{\"name\":\"Gorilla family\",\"photo\":\"/media/gor1-picture-s3.svg\",\"description\":\"Everyone stays very quiet. Gorillas may make sudden sounds.\",\"loud\":2,\"bright\":1,\"busy\":2}]}"
+TREK_VISIT_INFO = "{\"quietSpace\":\"The bench behind the briefing hut. Tell the ranger and you can rest there before or after the walk. CHECK: confirm the quiet bench with the rangers.\",\"areas\":[{\"name\":\"Briefing hut\",\"photo\":\"\",\"description\":\"You meet your group and the ranger here. It is outdoors, under a roof, and can be busy.\",\"loud\":2,\"bright\":2,\"busy\":3},{\"name\":\"Forest walk\",\"photo\":\"/media/gor1-picture-s1.svg\",\"description\":\"About one hour on a muddy, steep path through shaded forest. The ranger walks in front.\",\"loud\":1,\"bright\":1,\"busy\":2},{\"name\":\"Gorilla family\",\"photo\":\"/media/gor1-picture-s2.svg\",\"description\":\"One hour with the family, seven metres away. Everyone is very quiet; gorillas may make sudden sounds.\",\"loud\":2,\"bright\":1,\"busy\":2}]}"
 
 # How many rows one read takes. Far above the demo's needs.
 ROW_WINDOW = 500
@@ -157,6 +172,10 @@ class SetupPage(App):
     gor_stops = State(0)       # of the 4 GOR1 stop refs, how many exist
     gor_ready = State(0)       # of those, how many are ready
     gor_loading = State(False)
+    trek_loaded = State(False)
+    trek_stops = State(0)      # of the 6 TREK1 stop refs, how many exist
+    trek_ready = State(0)      # of those, how many are ready
+    trek_loading = State(False)
     ready_note = State("")
     seed_error = State("")     # the last set-up failure, shown on the page
     step = State("")           # what set-up was doing, for seed_error
@@ -274,14 +293,17 @@ class SetupPage(App):
         await self.find_hack()
 
     async def find_hack(self):
-        """HACK1 and GOR1: whether each is loaded, and how many stops are
-        ready."""
+        """HACK1, GOR1 and TREK1: whether each is loaded, and how many
+        stops are ready."""
         self.hack_loaded = False
         self.hack_stops = 0
         self.hack_ready = 0
         self.gor_loaded = False
         self.gor_stops = 0
         self.gor_ready = 0
+        self.trek_loaded = False
+        self.trek_stops = 0
+        self.trek_ready = 0
         if self.t_tours == "" or self.t_stops == "":
             return
         tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
@@ -311,6 +333,23 @@ class SetupPage(App):
         self.gor_ready = len([
             s for s in mine if s["data"].get("status", "") == "ready"])
         self.gor_loaded = tour and self.gor_stops == 4
+        # TREK1, from the same rows.
+        tour = any(t["data"].get("join_code", "") == TREK_JOIN_CODE
+                   for t in tours)
+        mine = [s for s in stops
+                if s["data"].get("tour_id", "") == TREK_TOUR_REF]
+        refs = [s["data"].get("ref", "") for s in mine]
+        self.trek_stops = len([
+            r for r in ["gorilla-trekking-briefing-1",
+                        "gorilla-trekking-briefing-2",
+                        "gorilla-trekking-briefing-3",
+                        "gorilla-trekking-briefing-4",
+                        "gorilla-trekking-briefing-5",
+                        "gorilla-trekking-briefing-6"]
+            if r in refs])
+        self.trek_ready = len([
+            s for s in mine if s["data"].get("status", "") == "ready"])
+        self.trek_loaded = tour and self.trek_stops == TREK_STOP_COUNT
 
     async def load(self):
         try:
@@ -435,15 +474,17 @@ class SetupPage(App):
         await workpeg.update_row(self.t_tours, tour["id"], {"data": data})
 
     async def ensure_demo_visit_info(self):
-        """The three demo tours' visit_info, from visitInfo in
-        docs/demo/demo-tour.json, hack-venue.json and gorilla-trek.json,
-        and their types for Explore."""
+        """The four demo tours' visit_info, from visitInfo in
+        docs/demo/demo-tour.json, hack-venue.json, gorilla-trek.json and
+        gorilla-trekking.json, and their types for Explore."""
         await self.ensure_visit_info(DEMO_TOUR_REF, DEMO_VISIT_INFO)
         await self.ensure_visit_info(HACK_TOUR_REF, HACK_VISIT_INFO)
         await self.ensure_visit_info(GOR_TOUR_REF, GOR_VISIT_INFO)
+        await self.ensure_visit_info(TREK_TOUR_REF, TREK_VISIT_INFO)
         await self.ensure_type(DEMO_TOUR_REF, "museum")
         await self.ensure_type(HACK_TOUR_REF, "event")
         await self.ensure_type(GOR_TOUR_REF, "park")
+        await self.ensure_type(TREK_TOUR_REF, "park")
 
     async def create_stops(self):
         made = await workpeg.create_table({
@@ -1115,6 +1156,186 @@ class SetupPage(App):
         self.gor_loading = False
         self.working = False
 
+    async def seed_trek(self):
+        """The TREK1 tour from docs/demo/gorilla-trekking.json, like
+        seed_gor: only missing rows are written. Its CHECK: notes are kept
+        for the park to confirm; visitors never see or hear them."""
+        self.step = "reading venues"
+        venues = await workpeg.get_rows(self.t_venues, limit=ROW_WINDOW)
+        if not any(v["data"].get("ref", "") == TREK_VENUE_REF
+                   for v in venues):
+            self.step = "adding the TREK1 venue"
+            top = venues[0]["position"] if len(venues) > 0 else 0
+            await workpeg.add_row(self.t_venues, {
+                "data": {"ref": TREK_VENUE_REF,
+                         "name": "Volcanoes National Park (demo)"},
+                "position": top + 1000,
+            })
+
+        self.step = "reading tours"
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        if not any(t["data"].get("join_code", "") == TREK_JOIN_CODE
+                   for t in tours):
+            self.step = "adding the TREK1 tour"
+            top = tours[0]["position"] if len(tours) > 0 else 0
+            # "type" is kept only where the tours table has the Type column
+            # (Setup adds it); an older table drops it.
+            await workpeg.add_row(self.t_tours, {
+                "data": {"ref": TREK_TOUR_REF, "venue_id": TREK_VENUE_REF,
+                         "title": "Gorilla trekking briefing",
+                         "join_code": TREK_JOIN_CODE,
+                         "sign_language": "asl",
+                         "type": "park"},
+                "position": top + 1000,
+            })
+
+        wanted = [
+                {"position": 1000, "data": {
+                    "ref": "gorilla-trekking-briefing-1",
+                    "tour_id": TREK_TOUR_REF,
+                    "position": 1,
+                    "title": "Welcome and today’s plan",
+                    "text": "Welcome to Volcanoes National Park. Today we walk for about one hour to reach a gorilla family. We spend one hour with them, then we all walk back together. The ranger leads the group the whole time.",
+                    "simple_text": "We walk one hour to the gorillas. We stay one hour. We walk back together. The ranger leads.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Meet the ranger", "Walk about one hour", "One hour with the gorillas", "Walk back together"],
+                    "audio_description": "Stop 1. Welcome. You are at the briefing hut with your group and the ranger. Here is today’s plan. First, we walk for about one hour through the forest to reach a gorilla family. Then we spend one hour with them. After that, we all walk back here together. The ranger walks in front and leads the group the whole time. CHECK: confirm the walk time with the rangers; it changes with where the family is that day.",
+                    "sign_text": "We walk one hour to the gorillas, stay one hour, then walk back together.",
+                    "sensory_note": "The briefing hut can be busy, with several groups talking at once. Tell the ranger if you need a quieter place to wait.",
+                    "touch_note": "You may touch the benches and the posts of the hut. CHECK: ask the rangers whether visitors may hold a walking stick here.",
+                    "audio_more": "The ranger knows this family well and follows trackers who found them early this morning. You can ask the ranger questions at any time, before, during or after the visit.",
+                }},
+                {"position": 2000, "data": {
+                    "ref": "gorilla-trekking-briefing-2",
+                    "tour_id": TREK_TOUR_REF,
+                    "position": 2,
+                    "title": "Before we walk",
+                    "text": "Wear strong shoes and long trousers. Bring water and a rain jacket. If you feel sick, or you have a cold or a cough, tell the ranger now. Gorillas can catch human illnesses.",
+                    "simple_text": "Strong shoes. Long trousers. Water. Rain jacket. Feeling sick? Tell the ranger now.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Strong shoes, long trousers", "Water and a rain jacket", "Feeling sick? Tell the ranger"],
+                    "audio_description": "Stop 2. Before we walk. Check that you are wearing strong shoes and long trousers. Make sure you have water and a rain jacket, because it can rain in the forest at any time. If you feel sick, or you have a cold or a cough, tell the ranger now, before we leave. Gorillas can catch illnesses from people. CHECK: confirm the rangers’ rule for visitors who are unwell.",
+                    "sign_text": "Strong shoes, water, a rain jacket; if you feel sick, tell the ranger now.",
+                    "sensory_note": "The hut is still busy here. Rain on the roof can be loud.",
+                    "touch_note": "Nothing to touch at this stop. Check your own shoes and bag.",
+                    "audio_more": "Long trousers protect your legs from stinging nettles and ants on the path. CHECK: ask the rangers whether gloves and walking sticks are offered at the hut.",
+                }},
+                {"position": 3000, "data": {
+                    "ref": "gorilla-trekking-briefing-3",
+                    "tour_id": TREK_TOUR_REF,
+                    "position": 3,
+                    "title": "The forest walk",
+                    "text": "The path is muddy, steep and slippery. Walk slowly behind the ranger and keep to the path. You can ask for a break at any time.",
+                    "simple_text": "The path is muddy and steep. Walk slowly behind the ranger. Ask for a break any time.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Walk behind the ranger", "Go slowly", "Ask for a break"],
+                    "audio_description": "Stop 3. The forest walk. The path goes up and down through thick forest. It is muddy, steep and slippery in places, with roots and stones underfoot. Walk slowly, stay behind the ranger, and keep to the path. You can ask for a break at any time: tap I need a break on your phone, or tell the ranger, and the whole group stops.",
+                    "sign_text": "The path is muddy and steep; walk slowly behind the ranger, and rest any time.",
+                    "sensory_note": "The forest is shaded and quiet, with birdsong. It can be cold and wet, and the path is slippery.",
+                    "touch_note": "You may hold the ranger’s hand or arm on steep parts. Do not grab plants beside the path: some sting. CHECK: confirm with the rangers that they offer a hand on steep parts.",
+                    "audio_more": "Porters can carry your bag and give you a hand on steep parts. CHECK: confirm with the park that porters are available and what they cost.",
+                }},
+                {"position": 4000, "data": {
+                    "ref": "gorilla-trekking-briefing-4",
+                    "tour_id": TREK_TOUR_REF,
+                    "position": 4,
+                    "title": "Stay seven metres away",
+                    "text": "Always stay at least seven metres from the gorillas. If a gorilla comes closer, slowly step back. Never touch them.",
+                    "simple_text": "Stay seven metres from the gorillas. If one comes closer, step back slowly. Never touch.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Stay seven metres away", "Gorilla comes closer? Step back slowly", "Never touch"],
+                    "audio_description": "Stop 4. Keep your distance. Seven metres is about the length of two cars, end to end. Stay at least that far from the gorillas at all times. If a gorilla walks towards you, take slow steps back, and the ranger will help you. Never touch a gorilla, even if it comes very close or touches you first.",
+                    "sign_text": "Always stay seven metres away; if one comes closer, step back; never touch.",
+                    "sensory_note": "The group stands close together and very still here. Gorillas may move suddenly.",
+                    "touch_note": "Do not touch the gorillas or the plants they are eating. Keep your hands close to your body.",
+                    "audio_more": "Young gorillas are curious and sometimes walk up to people. Stay calm, step back slowly, and let the ranger guide you.",
+                }},
+                {"position": 5000, "data": {
+                    "ref": "gorilla-trekking-briefing-5",
+                    "tour_id": TREK_TOUR_REF,
+                    "position": 5,
+                    "title": "How to behave near the gorillas",
+                    "text": "Speak quietly and move slowly. Do not point at the gorillas or stare into their eyes. If a gorilla charges, crouch down, look away and stay still. Follow the ranger.",
+                    "simple_text": "Be quiet. Move slowly. No pointing or staring. If a gorilla runs at you: crouch, look away, stay still.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Speak softly", "Move slowly", "No pointing, no staring", "Charge? Crouch, look away"],
+                    "audio_description": "Stop 5. Near the gorillas. When you are with the family, speak in a quiet voice and move slowly. Do not point at the gorillas, and do not look straight into their eyes. If a gorilla runs towards you, crouch down, look at the ground and stay still until it moves away. The ranger stays beside the group and tells you what to do.",
+                    "sign_text": "Be quiet and move slowly; if a gorilla charges, crouch, look away, stay still.",
+                    "sensory_note": "Everyone is very quiet here. Gorillas may make sudden loud sounds, such as chest beating or grunting.",
+                    "touch_note": "Do not touch the gorillas. Keep your hands close to your body.",
+                    "audio_more": "A charge is usually a warning, not an attack. The big male, the silverback, may beat his chest or run past to show he is in charge. Staying low and still tells him you are no threat.",
+                }},
+                {"position": 6000, "data": {
+                    "ref": "gorilla-trekking-briefing-6",
+                    "tour_id": TREK_TOUR_REF,
+                    "position": 6,
+                    "title": "Photos and leaving",
+                    "text": "You may take photos, but never with flash. Keep your phone on silent. When the hour is over, we all walk back together.",
+                    "simple_text": "Photos are OK. No flash. Phone on silent. We walk back together.",
+                    "marker_id": None,
+                    "status": "draft",
+                    "picture_steps": ["Photos without flash", "Phone on silent", "Walk back together"],
+                    "audio_description": "Stop 6. Photos and leaving. You may take photos, but turn off the flash first, because a bright flash can frighten the gorillas. Keep your phone on silent so it does not ring near them. When the hour is over, the ranger tells the group, and we all walk back to the briefing hut together. Nobody stays behind or walks back alone.",
+                    "sign_text": "No flash photos, phone on silent, and we all walk back together.",
+                    "sensory_note": "Camera clicks and phone sounds can startle the gorillas, so the group keeps phones silent.",
+                    "touch_note": "Nothing to touch at this stop.",
+                    "audio_more": "Back at the hut, you can ask the ranger more about the gorilla family you met. CHECK: ask the park whether visitors receive a trekking certificate.",
+                }},
+        ]
+        self.step = "reading stops"
+        stops = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+        have = [s["data"].get("ref", "") for s in stops]
+        top = stops[0]["position"] if len(stops) > 0 else 0
+        for i in range(len(wanted)):
+            ref = wanted[i]["data"]["ref"]
+            if not (ref in have):
+                self.step = "adding stop " + ref
+                top = top + 1000
+                await workpeg.add_row(self.t_stops, {
+                    "data": wanted[i]["data"], "position": top})
+        self.step = ""
+
+    async def load_trek(self):
+        """The "Load TREK1 tour" button: the tables and any new columns
+        first, then the tour."""
+        if self.working:
+            return
+        self.working = True
+        self.trek_loading = True
+        self.seed_error = ""
+        self.step = "finding tables"
+        try:
+            await self.find_tables()
+            self.step = "creating tables"
+            await self.create_missing()
+            if self.stops_need_fields:
+                self.step = "adding the new stop columns"
+                await self.add_stop_fields()
+            if self.tours_need_fields:
+                self.step = "adding the visit info column to tours"
+                await self.add_tour_fields()
+            await self.seed_trek()
+            await self.ensure_demo_visit_info()
+        except Exception as e:
+            self.seed_error = f"Loading TREK1 stopped while {self.step}: {e.message}"
+        await self.load()
+        if self.seed_error != "":
+            toast(self.seed_error, kind="danger")
+        elif self.trek_loaded:
+            toast("The TREK1 tour is loaded. Check its CHECK: notes on the "
+                  "Stops page.", kind="success")
+        else:
+            self.seed_error = ("The writes were accepted, but TREK1 is still "
+                               "incomplete. Press the button again.")
+            toast(self.seed_error, kind="warning")
+        self.trek_loading = False
+        self.working = False
+
     async def set_up(self):
         if self.working:
             return
@@ -1163,11 +1384,11 @@ class SetupPage(App):
     # ---- demo stops ready without generation -------------------------------
 
     async def make_demo_ready(self):
-        await self.make_ready(DEMO_TOUR_REF, True, False)
+        await self.make_ready(DEMO_TOUR_REF, True, [])
 
     async def make_hack_ready(self):
         # Sign rows only for clips that exist in cloud/media.
-        await self.make_ready(HACK_TOUR_REF, True, False)
+        await self.make_ready(HACK_TOUR_REF, True, [])
 
     async def make_gor_ready(self):
         # Sign rows only for clips made by make_demo_clips.py that exist in
@@ -1181,7 +1402,13 @@ class SetupPage(App):
             toast(f"Could not add the GOR1 sign texts: {e.message}",
                   kind="danger")
             return
-        await self.make_ready(GOR_TOUR_REF, True, True)
+        await self.make_ready(GOR_TOUR_REF, True, [0, 1, 2, 3, 4])
+
+    async def make_trek_ready(self):
+        # Sign rows only for clips make_demo_clips.py saved in cloud/media.
+        # Pictures: the GOR1 drawing for each stop that has one (by
+        # position; 0 keeps the picture steps), as in gorilla-trekking.json.
+        await self.make_ready(TREK_TOUR_REF, True, [0, 1, 0, 1, 2, 3, 4])
 
     async def ensure_gor_sign_text(self):
         """GOR1 stops loaded before they had a sign_text get it (the key
@@ -1214,9 +1441,9 @@ class SetupPage(App):
         ready is written ready again. with_sign: point sign at the real
         clip in cloud/media, for each stop whose clip the cloud says exists
         (GET /studio/media/<key>.mp4), with its real bytes; a stop without
-        a clip gets no sign row. drawings: the picture is the
-        stop's drawing, /media/gor1-picture-sN.svg (GOR1 only), not the
-        mock steps file."""
+        a clip gets no sign row. drawings: by stop position, the number N
+        of the stop's drawing, /media/gor1-picture-sN.svg, used as its
+        picture instead of the mock steps file; [] or 0 for none."""
         if self.working or self.readying:
             return
         if self.t_stops == "" or self.t_media == "" or self.t_tours == "":
@@ -1304,9 +1531,13 @@ class SetupPage(App):
             count = self.demo_ready
             if tour_ref == HACK_TOUR_REF:
                 count = self.hack_ready
+            total = DEMO_STOP_COUNT
             if tour_ref == GOR_TOUR_REF:
                 count = self.gor_ready
-            self.ready_note = f"{count} of {DEMO_STOP_COUNT} stops ready"
+            if tour_ref == TREK_TOUR_REF:
+                count = self.trek_ready
+                total = TREK_STOP_COUNT
+            self.ready_note = f"{count} of {total} stops ready"
             if self.clip_note != "":
                 self.ready_note = f"{self.ready_note}. {self.clip_note}"
                 toast(self.ready_note, kind="warning")
@@ -1448,15 +1679,15 @@ class SetupPage(App):
             steps_text = json.dumps(steps)
             picture = self.sha256_text("picture" + NUL + language + NUL
                                        + MOCK_PICTURE_VOICE + NUL + steps_text)
-            if drawings:
+            n = stop.get("position", 0)
+            drawn = drawings[n] if n >= 0 and n < len(drawings) else 0
+            if drawn >= 1 and drawn <= 4:
                 # Teta's drawing for this stop, copied into cloud/media by
                 # scripts/gor1_pictures.py; sizes as copied there.
-                n = stop.get("position", 0)
                 sizes = [0, 844, 786, 570, 713]
-                size = sizes[n] if n >= 1 and n <= 4 else 0
                 out.append(self.media_row(ref, "picture", picture,
-                                          f"{base}/gor1-picture-s{n}.svg",
-                                          size))
+                                          f"{base}/gor1-picture-s{drawn}.svg",
+                                          sizes[drawn]))
             else:
                 out.append(self.media_row(
                     ref, "picture", picture,
@@ -1764,6 +1995,34 @@ class SetupPage(App):
                          "clip in cloud/media and sets the GOR1 stops to "
                          "ready.",
                          variant="caption", visible=self.gor_loaded),
+                    Row(
+                        Expanded(Text("Fourth demo tour TREK1",
+                                      weight="semibold")),
+                        self.trek_tag(),
+                        gap=8, align="center",
+                    ),
+                    Row(
+                        Expanded(Text("Gorilla trekking briefing at Volcanoes "
+                                      "National Park (demo), sign language "
+                                      "ASL, 6 stops. Check its CHECK: notes "
+                                      "on the Stops page.", variant="muted")),
+                        self.trek_button(),
+                        gap=16, align="center",
+                    ),
+                    Row(
+                        Expanded(Text(f"{self.trek_ready} of "
+                                      f"{TREK_STOP_COUNT} stops ready",
+                                      variant="muted")),
+                        self.trek_ready_button(),
+                        gap=16, align="center",
+                        visible=self.trek_loaded,
+                    ),
+                    Text("Writes mock audio rows, uses the trek drawings as "
+                         "the pictures of stops 1, 3, 4, 5 and 6 (run "
+                         "scripts/gor1_pictures.py once on the cloud "
+                         "computer), points sign at any TREK1 clip in "
+                         "cloud/media and sets the TREK1 stops to ready.",
+                         variant="caption", visible=self.trek_loaded),
                     gap=16,
                 ),
                 variant="card", padding=24,
@@ -1818,6 +2077,31 @@ class SetupPage(App):
             return Button("Make GOR1 stops ready (no generation)",
                           variant="outline-gray", icon="circle-check",
                           on_click=self.make_gor_ready,
+                          visible=not self.readying)
+
+    def trek_tag(self):
+        if self.trek_loaded:
+            return Tag("Loaded", tone="success", dot=True)
+        else:
+            return Tag("Not loaded", tone="neutral", dot=True)
+
+    def trek_button(self):
+        if self.trek_loading:
+            return Button("Loading TREK1...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Load TREK1 tour", variant="outline-gray",
+                          icon="database-import", on_click=self.load_trek,
+                          visible=not self.trek_loaded and not self.working)
+
+    def trek_ready_button(self):
+        if self.readying_tour == TREK_TOUR_REF:
+            return Button("Making stops ready...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Make TREK1 stops ready (no generation)",
+                          variant="outline-gray", icon="circle-check",
+                          on_click=self.make_trek_ready,
                           visible=not self.readying)
 
     def ready_button(self):
