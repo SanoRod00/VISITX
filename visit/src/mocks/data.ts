@@ -20,7 +20,6 @@ export const mockTour: TourResponse = {
       markerId: 1,
       status: 'ready',
       media: {
-        sign: { url: '/mock-media/sign-s1.mp4', bytes: 812000 },
         audio: { url: '/mock-media/audio-s1.mp3', bytes: 96000 },
         picture: {
           url: '/mock-media/picture-s1.svg',
@@ -38,7 +37,6 @@ export const mockTour: TourResponse = {
       markerId: 2,
       status: 'ready',
       media: {
-        sign: { url: '/mock-media/sign-s2.mp4', bytes: 790000 },
         audio: { url: '/mock-media/audio-s2.mp3', bytes: 88000 },
         picture: {
           url: '/mock-media/picture-s2.svg',
@@ -56,7 +54,6 @@ export const mockTour: TourResponse = {
       markerId: 3,
       status: 'ready',
       media: {
-        sign: { url: '/mock-media/sign-s3.mp4', bytes: 905000 },
         audio: { url: '/mock-media/audio-s3.mp3', bytes: 101000 },
         picture: {
           url: '/mock-media/picture-s3.svg',
@@ -74,7 +71,6 @@ export const mockTour: TourResponse = {
       markerId: 4,
       status: 'ready',
       media: {
-        sign: { url: '/mock-media/sign-s4.mp4', bytes: 840000 },
         audio: { url: '/mock-media/audio-s4.mp3', bytes: 92000 },
         picture: {
           url: '/mock-media/picture-s4.svg',
