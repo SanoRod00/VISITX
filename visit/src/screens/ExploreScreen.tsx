@@ -5,12 +5,12 @@ import { fetchPublishedTours } from '../api';
 import { useTour } from '../state/tour';
 import type { PublishedTour, TourType } from '../types';
 
-const GROUPS: { type: TourType; label: string; empty: string; icon: LucideIcon }[] = [
-  { type: 'museum', label: 'Museums', empty: 'No museum tours yet.', icon: Landmark },
-  { type: 'park', label: 'Parks and treks', empty: 'No park or trek tours yet.', icon: Mountain },
-  { type: 'city-walk', label: 'City walks', empty: 'No city walks yet.', icon: Footprints },
-  { type: 'event', label: 'Events', empty: 'No event tours yet.', icon: CalendarDays },
-  { type: 'other', label: 'Other', empty: 'Nothing else yet.', icon: MapPinned },
+const GROUPS: { type: TourType; label: string; icon: LucideIcon }[] = [
+  { type: 'museum', label: 'Museums', icon: Landmark },
+  { type: 'park', label: 'Parks and treks', icon: Mountain },
+  { type: 'city-walk', label: 'City walks', icon: Footprints },
+  { type: 'event', label: 'Events', icon: CalendarDays },
+  { type: 'other', label: 'Other', icon: MapPinned },
 ];
 
 type Load = { state: 'loading' } | { state: 'failed' } | { state: 'done'; tours: PublishedTour[] };
@@ -64,19 +64,19 @@ export function ExploreScreen() {
           </button>
         </div>
       )}
+      {load.state === 'done' && load.tours.length === 0 && (
+        <p className="tabpage-muted tabpage-pad explore-empty">No tours yet.</p>
+      )}
       {load.state === 'done' &&
         GROUPS.map((group) => {
           const tours = load.tours.filter((t) => t.type === group.type);
-          // Other only appears when a tour needs it.
-          if (group.type === 'other' && tours.length === 0) return null;
+          // A group only appears when it has a tour.
+          if (tours.length === 0) return null;
           const Icon = group.icon;
           return (
             <section key={group.type} className="tabpage-section" aria-labelledby={`explore-${group.type}`}>
               <h2 id={`explore-${group.type}`}>{group.label}</h2>
-              {tours.length === 0 ? (
-                <p className="tabpage-muted tabpage-pad explore-empty">{group.empty}</p>
-              ) : (
-                <ul className="tourlist">
+              <ul className="tourlist">
                   {tours.map((t) => (
                     <li key={t.code}>
                       <button type="button" className="tourrow" onClick={() => open(t.code)}>
@@ -97,7 +97,6 @@ export function ExploreScreen() {
                     </li>
                   ))}
                 </ul>
-              )}
             </section>
           );
         })}
