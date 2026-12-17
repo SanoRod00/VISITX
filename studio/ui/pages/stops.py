@@ -8,13 +8,21 @@ serves them to visitors (docs/SPEC.md, PUT /studio/tours/:ref). Approving is a r
 hook (the VisitX Function, owned by studio/functions/) is what starts media
 generation. "Retry generation" saves the row again, unchanged, so the hook
 runs again.
+
+"Make stops ready (no generation)" works for any tour, for testing while
+the Function waits for review: no provider is called. For each stop it
+points sign at the stop's clip when the cloud has one in cloud/media under
+its sign cache key (GET /studio/media/<key>.mp4, with its real bytes), adds
+the mock provider's audio and picture rows only where the stop has none
+(a generated or drawn file is kept), and sets the stop to ready. A stop
+without a clip gets no sign row and says "No sign video yet".
 """
 import json
 
 from workpeg.ui import (
     App, State, Padding, Column, Row, Wrap, Spacer, Container, Expanded,
     Text, Button, Input, TextInput, TextArea, Video, biz_url, clock,
-    codec, http, navigate, on_table_change, route, set_interval, set_title,
+    codec, dates, http, navigate, on_table_change, route, set_interval, set_title,
     Theme, set_color_scheme, set_theme,
     store, toast, viewport, workpeg,
 )
@@ -38,6 +46,13 @@ MOD_A = 4294967291
 MOD_B = 4294967279
 MOD_C = 4294967231
 MOD_D = 4294967197
+# generate_stop's cache key: sha256(format NUL language NUL voice NUL text),
+# as in pages/setup.py. Mock URLs are /media/mock/{format}/{hash}.{ext}.
+SIGN_VOICE = "sign:signapse"
+MOCK_AUDIO_VOICE = "mock-en-US"
+MOCK_PICTURE_VOICE = "steps-v1"
+NUL = "\x00"
+WORD = 4294967296          # 2 ** 32
 SIGN_IN_EVERY = 60000      # ms between checks that the token is fresh
 RENEW_BEFORE = 300000      # renew this many ms before it runs out
 
@@ -69,6 +84,7 @@ class StopsPage(App):
     edit_more = State("")
     token = State("")          # VisitX cloud access token: page memory only
     publishing = State(False)
+    readying = State(False)    # Make stops ready is running
     cloud_note = State("")     # the last cloud problem, shown until it clears
     business_id = State("")    # from the URL; checked to be a uuid
     token_expires = State(0)   # clock.now() ms when the token runs out
@@ -348,6 +364,289 @@ class StopsPage(App):
 
     def back(self):
         navigate(biz_url("/tours"))
+
+    # ---- ready without generation ------------------------------------------
+
+    async def make_ready(self):
+        """The "Make stops ready (no generation)" button, for this tour."""
+        if (self.readying or self.publishing or self.busy_id != 0
+                or self.approving_all or self.editing != 0):
+            return
+        self.readying = True
+        step = "finding the media table"
+        note = ""
+        made = 0
+        signed = 0
+        try:
+            found = await workpeg.get_tables(MEDIA)
+            t_media = found[0]["uuid"] if len(found) > 0 else ""
+            if t_media == "" or self.t_stops == "" or self.t_tours == "":
+                note = ("The media table is not set up here. Press Set up on "
+                        "the Setup page first.")
+            else:
+                step = "reading the tour"
+                tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+                tour = next((t for t in tours
+                             if t["data"].get("ref", "") == self.tour_ref),
+                            None)
+                language = self.sign_language_of(
+                    tour["data"].get("sign_language", "")
+                    if tour is not None else "")
+                step = "reading stops"
+                rows = await workpeg.get_rows(self.t_stops, limit=ROW_WINDOW)
+                mine = [r for r in rows
+                        if r["data"].get("tour_id", "") == self.tour_ref]
+                step = "checking the sign clips in the cloud"
+                clips = {}
+                checked = False
+                if await self.signed_in():
+                    try:
+                        for r in mine:
+                            key = self.sign_key(r["data"], language)
+                            got = await http.get(
+                                f"{store.cloud_api}/studio/media/{key}.mp4",
+                                auth=self.token)
+                            if got.get("exists", False):
+                                clips[key] = got.get("bytes", 0)
+                        checked = True
+                    except Exception as e:
+                        clips = {}
+                        note = ("Sign clips could not be checked, so sign "
+                                f"rows were left as they were: {e.message}")
+                else:
+                    note = ("Not signed in to the VisitX cloud, so sign "
+                            "clips were not checked and sign rows were left "
+                            "as they were.")
+                step = "reading media"
+                media = await workpeg.get_rows(t_media, limit=ROW_WINDOW)
+                top = media[0]["position"] if len(media) > 0 else 0
+                for r in mine:
+                    d = r["data"]
+                    ref = d.get("ref", "")
+                    step = "making media for " + ref
+                    sign = self.sign_key(d, language)
+                    if checked and sign in clips:
+                        signed = signed + 1
+                        row = self.media_row(ref, "sign", sign,
+                                             f"/media/{sign}.mp4",
+                                             clips[sign])
+                        signs = [m for m in media
+                                 if m["data"].get("stop_id", "") == ref
+                                 and m["data"].get("format", "") == "sign"]
+                        # Every sign row of the stop points at the clip, so
+                        # Publish cannot pick an older one.
+                        for m in signs:
+                            if (m["data"].get("url", "") != row["url"]
+                                    or m["data"].get("bytes", 0)
+                                    != row["bytes"]):
+                                await workpeg.update_row(t_media, m["id"],
+                                                         {"data": row})
+                        if len(signs) == 0:
+                            top = top + 1000
+                            await workpeg.add_row(t_media, {
+                                "data": row, "position": top})
+                    if not any(m["data"].get("stop_id", "") == ref
+                               and m["data"].get("format", "") == "audio"
+                               for m in media):
+                        spoken = d.get("audio_description", "")
+                        if spoken == "" or spoken is None:
+                            spoken = d.get("text", "")
+                        audio = self.sha256_text(
+                            "audio" + NUL + language + NUL
+                            + MOCK_AUDIO_VOICE + NUL + spoken)
+                        top = top + 1000
+                        await workpeg.add_row(t_media, {
+                            "data": self.media_row(
+                                ref, "audio", audio,
+                                f"/media/mock/audio/{audio}.mp3", 0),
+                            "position": top})
+                    steps = d.get("picture_steps", [])
+                    if (steps is not None and len(steps) > 0
+                            and not any(
+                                m["data"].get("stop_id", "") == ref
+                                and m["data"].get("format", "") == "picture"
+                                for m in media)):
+                        # Same as json.dumps(steps, ensure_ascii=False,
+                        # separators=(",", ":")) in the Function.
+                        steps_text = json.dumps(steps)
+                        picture = self.sha256_text(
+                            "picture" + NUL + language + NUL
+                            + MOCK_PICTURE_VOICE + NUL + steps_text)
+                        top = top + 1000
+                        await workpeg.add_row(t_media, {
+                            "data": self.media_row(
+                                ref, "picture", picture,
+                                f"/media/mock/picture/{picture}.json",
+                                len(self.utf8(steps_text))),
+                            "position": top})
+                    if d.get("status", "") != "ready":
+                        step = "marking " + ref + " ready"
+                        await self.set_status(r, "ready")
+                    made = made + 1
+                step = ""
+        except Exception as e:
+            note = f"Stopped while {step}: {e.message}"
+        await self.load()
+        if note != "" and step != "":
+            toast(note, kind="danger")
+        elif note != "":
+            toast(f"{made} stops ready. {note}", kind="warning")
+        else:
+            toast(f"{made} stops ready, {signed} with a sign video. Publish "
+                  "the tour so phones get them.", kind="success")
+        self.readying = False
+
+    def sign_key(self, stop, language):
+        """The sign clip's cache key, as the Function and
+        make_demo_clips.py: sign_text when set, else the text."""
+        signed = stop.get("sign_text", "")
+        if signed == "" or signed is None:
+            signed = stop.get("text", "")
+        return self.sha256_text("sign" + NUL + language + NUL
+                                + SIGN_VOICE + NUL + signed)
+
+    def media_row(self, stop_ref, media_format, digest, url, size):
+        return {
+            "ref": f"{stop_ref}-{media_format}-{digest[:16]}",
+            "stop_id": stop_ref,
+            "format": media_format,
+            "url": url,
+            "cache_hash": digest,
+            "bytes": size,
+            "created_at": dates.now("UTC", True),
+        }
+
+    # SHA-256 in plain arithmetic: a peg has no hash function and no bit
+    # operators, so each bit is taken with // and %. Slow but exact. A copy
+    # of pages/setup.py's: a page cannot call another page's methods.
+
+    def utf8(self, text):
+        units = codec.codes(text)      # UTF-16 code units
+        out = []
+        skip = False
+        for k in range(len(units)):
+            u = units[k]
+            if skip:
+                skip = False
+            elif (u >= 55296 and u < 56320 and k + 1 < len(units)
+                    and units[k + 1] >= 56320 and units[k + 1] < 57344):
+                cp = 65536 + (u - 55296) * 1024 + (units[k + 1] - 56320)
+                skip = True
+                out.append(240 + cp // 262144)
+                out.append(128 + (cp // 4096) % 64)
+                out.append(128 + (cp // 64) % 64)
+                out.append(128 + cp % 64)
+            elif u < 128:
+                out.append(u)
+            elif u < 2048:
+                out.append(192 + u // 64)
+                out.append(128 + u % 64)
+            else:
+                out.append(224 + u // 4096)
+                out.append(128 + (u // 64) % 64)
+                out.append(128 + u % 64)
+        return out
+
+    def sha256_text(self, text):
+        return self.sha256(self.utf8(text))
+
+    def rotr(self, x, n):
+        low = 2 ** n
+        return x // low + (x % low) * (2 ** (32 - n))
+
+    def xor3(self, x, y, z):
+        out = 0
+        p = 1
+        for i in range(32):
+            out = out + ((x // p + y // p + z // p) % 2) * p
+            p = p * 2
+        return out
+
+    def choose(self, e, f, g):
+        out = 0
+        p = 1
+        for i in range(32):
+            if (e // p) % 2 == 1:
+                out = out + ((f // p) % 2) * p
+            else:
+                out = out + ((g // p) % 2) * p
+            p = p * 2
+        return out
+
+    def majority(self, a, b, c):
+        out = 0
+        p = 1
+        for i in range(32):
+            if (a // p) % 2 + (b // p) % 2 + (c // p) % 2 >= 2:
+                out = out + p
+            p = p * 2
+        return out
+
+    def sha256(self, data):
+        k = [1116352408, 1899447441, 3049323471, 3921009573, 961987163,
+             1508970993, 2453635748, 2870763221, 3624381080, 310598401,
+             607225278, 1426881987, 1925078388, 2162078206, 2614888103,
+             3248222580, 3835390401, 4022224774, 264347078, 604807628,
+             770255983, 1249150122, 1555081692, 1996064986, 2554220882,
+             2821834349, 2952996808, 3210313671, 3336571891, 3584528711,
+             113926993, 338241895, 666307205, 773529912, 1294757372,
+             1396182291, 1695183700, 1986661051, 2177026350, 2456956037,
+             2730485921, 2820302411, 3259730800, 3345764771, 3516065817,
+             3600352804, 4094571909, 275423344, 430227734, 506948616,
+             659060556, 883997877, 958139571, 1322822218, 1537002063,
+             1747873779, 1955562222, 2024104815, 2227730452, 2361852424,
+             2428436474, 2756734187, 3204031479, 3329325298]
+        hv = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119,
+              2600822924, 528734635, 1541459225]
+        size = len(data)
+        msg = []
+        for v in data:
+            msg.append(v)          # a copy: data itself is never changed
+        bits = size * 8
+        msg.append(128)
+        for z in range((55 - size % 64 + 64) % 64):
+            msg.append(0)
+        for i in range(8):
+            msg.append((bits // (2 ** (8 * (7 - i)))) % 256)
+        for blk in range(len(msg) // 64):
+            o = blk * 64
+            w = []
+            for t in range(16):
+                w.append(((msg[o + 4 * t] * 256 + msg[o + 4 * t + 1]) * 256
+                          + msg[o + 4 * t + 2]) * 256 + msg[o + 4 * t + 3])
+            for t in range(16, 64):
+                x = w[t - 15]
+                s0 = self.xor3(self.rotr(x, 7), self.rotr(x, 18), x // 8)
+                y = w[t - 2]
+                s1 = self.xor3(self.rotr(y, 17), self.rotr(y, 19), y // 1024)
+                w.append((w[t - 16] + s0 + w[t - 7] + s1) % WORD)
+            a = hv[0]
+            b = hv[1]
+            c = hv[2]
+            d = hv[3]
+            e = hv[4]
+            f = hv[5]
+            g = hv[6]
+            hh = hv[7]
+            for t in range(64):
+                big1 = self.xor3(self.rotr(e, 6), self.rotr(e, 11),
+                                 self.rotr(e, 25))
+                t1 = (hh + big1 + self.choose(e, f, g) + k[t] + w[t]) % WORD
+                big0 = self.xor3(self.rotr(a, 2), self.rotr(a, 13),
+                                 self.rotr(a, 22))
+                t2 = (big0 + self.majority(a, b, c)) % WORD
+                hh = g
+                g = f
+                f = e
+                e = (d + t1) % WORD
+                d = c
+                c = b
+                b = a
+                a = (t1 + t2) % WORD
+            hv = [(hv[0] + a) % WORD, (hv[1] + b) % WORD, (hv[2] + c) % WORD,
+                  (hv[3] + d) % WORD, (hv[4] + e) % WORD, (hv[5] + f) % WORD,
+                  (hv[6] + g) % WORD, (hv[7] + hh) % WORD]
+        return "".join([self.hex8(v) for v in hv])
 
     # ---- publish to the cloud -----------------------------------------------
 
@@ -636,6 +935,7 @@ class StopsPage(App):
                     Wrap(
                         self.publish_button(),
                         self.approve_all_button(),
+                        self.ready_button(),
                         spacing=8,
                     ),
                 ),
@@ -674,6 +974,17 @@ class StopsPage(App):
             return Button("Publish tour", icon="cloud-upload",
                           on_click=self.publish,
                           visible=self.ready > 0 and self.busy_id == 0)
+
+    def ready_button(self):
+        if self.readying:
+            return Button("Making stops ready...", variant="outline-gray",
+                          disabled=True)
+        else:
+            return Button("Make stops ready (no generation)",
+                          variant="outline-gray", icon="circle-check",
+                          on_click=self.make_ready,
+                          visible=len(self.stops) > 0 and self.busy_id == 0
+                          and not self.approving_all and not self.publishing)
 
     def approve_all_button(self):
         if self.approving_all:
