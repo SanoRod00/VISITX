@@ -1,5 +1,6 @@
 // Screenshots of the phone v3 visitor app, plus an audit of each screen: console errors,
-// sideways overflow, touch targets under 44 px, text contrast under 4.5:1.
+// sideways overflow, touch targets under 44 px, text contrast under 4.5:1, and content (or a
+// focused field) left under the dock at the end of the page.
 //
 // Needs the cloud (cloud/dev.ps1) with DEMO1 published, and the dev server. The guide's live
 // session is played by the script (the guide at stop 2), so no one has to start a tour:
@@ -89,6 +90,31 @@ function audit() {
   return problems;
 }
 
+// Runs in the page: scrolled to its end, the page's last content and any focused field must sit
+// fully above the dock ("Now on tour" bar and tabs).
+async function endCheck() {
+  const dock = document.querySelector('.dock');
+  const main = document.querySelector('.tabs-page main');
+  if (!dock || !main) return [];
+  const problems = [];
+  window.scrollTo(0, document.documentElement.scrollHeight);
+  await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  const top = dock.getBoundingClientRect().top;
+  const last = [...main.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().height > 0).pop();
+  if (last && last.getBoundingClientRect().bottom > top + 1) problems.push(`the end of the page stays under the dock: "${(last.textContent || last.tagName).trim().slice(0, 30)}"`);
+  const field = main.querySelector('input, textarea');
+  if (field) {
+    window.scrollTo(0, 0);
+    field.focus();
+    field.scrollIntoView({ block: 'nearest' });
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    if (field.getBoundingClientRect().bottom > dock.getBoundingClientRect().top + 1) problems.push(`the focused field "${field.placeholder || field.name}" sits under the dock`);
+    field.blur();
+  }
+  window.scrollTo(0, 0);
+  return problems;
+}
+
 const browser = await chromium.launch();
 const report = [];
 
@@ -96,7 +122,7 @@ async function shoot(page, name, mode, errors) {
   await page.waitForTimeout(700);
   const file = `${width === 360 ? '' : `w${width}-`}${name}-${mode}.png`;
   await page.screenshot({ path: join(out, file) });
-  const problems = [...new Set(await page.evaluate(audit))];
+  const problems = [...new Set([...(await page.evaluate(audit)), ...(await page.evaluate(endCheck))])];
   report.push({ shot: name, mode, width, file, problems, errors: [...errors] });
   console.log(`${file}: ${problems.length} problems, ${errors.length} errors`);
   errors.length = 0;

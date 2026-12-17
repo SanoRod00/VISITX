@@ -9,7 +9,8 @@ dark, 200% text and 320 px sets are attached to the pull request, not kept here.
   and cuts the link for the reconnecting shot.
 - Other sets: `--modes dark,text200`, `--width 320`, `--scale 2`, `--out <folder>`.
 - Audit: each run writes `audit-<width>.json`: console errors, a zoomed-out page, sideways
-  overflow, text past the edge, targets under 44 px, text under 4.5:1.
+  overflow, text past the edge, targets under 44 px, text under 4.5:1, and the end of the page
+  or a focused field left under the "Now on tour" bar and tabs.
 
 | File prefix | Screen |
 | --- | --- |
