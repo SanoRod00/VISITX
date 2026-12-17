@@ -1,0 +1,149 @@
+{
+  "venue": "Volcanoes National Park (demo)",
+  "tour": "Gorilla trekking briefing",
+  "joinCode": "TREK1",
+  "signLanguage": "asl",
+  "type": "park",
+  "pictures": "Stops 1, 3, 4, 5 and 6 use Teta's GOR1 drawings, published as /media/gor1-picture-sN.svg (scripts/gor1_pictures.py copies them into cloud/media): 1 and 3 the group on the path (s1), 4 the seven-metre gap (s2), 5 the visitor crouching (s3), 6 the silent phone (s4). Stop 2 has no drawing that fits, so it shows its picture steps. Sign clips come only from scripts/make_demo_clips.py --tour docs/demo/gorilla-trekking.json; there are no placeholder sign videos.",
+  "stops": [
+    {
+      "position": 1,
+      "title": "Welcome and today’s plan",
+      "text": "Welcome to Volcanoes National Park. Today we walk for about one hour to reach a gorilla family. We spend one hour with them, then we all walk back together. The ranger leads the group the whole time.",
+      "simpleText": "We walk one hour to the gorillas. We stay one hour. We walk back together. The ranger leads.",
+      "markerId": null,
+      "pictureSteps": [
+        "Meet the ranger",
+        "Walk about one hour",
+        "One hour with the gorillas",
+        "Walk back together"
+      ],
+      "picture": "/media/gor1-picture-s1.svg",
+      "audioDescription": "Stop 1. Welcome. You are at the briefing hut with your group and the ranger. Here is today’s plan. First, we walk for about one hour through the forest to reach a gorilla family. Then we spend one hour with them. After that, we all walk back here together. The ranger walks in front and leads the group the whole time. CHECK: confirm the walk time with the rangers; it changes with where the family is that day.",
+      "audioMore": "The ranger knows this family well and follows trackers who found them early this morning. You can ask the ranger questions at any time, before, during or after the visit.",
+      "signText": "We walk one hour to the gorillas, stay one hour, then walk back together.",
+      "sensoryNote": "The briefing hut can be busy, with several groups talking at once. Tell the ranger if you need a quieter place to wait.",
+      "touchNote": "You may touch the benches and the posts of the hut. CHECK: ask the rangers whether visitors may hold a walking stick here."
+    },
+    {
+      "position": 2,
+      "title": "Before we walk",
+      "text": "Wear strong shoes and long trousers. Bring water and a rain jacket. If you feel sick, or you have a cold or a cough, tell the ranger now. Gorillas can catch human illnesses.",
+      "simpleText": "Strong shoes. Long trousers. Water. Rain jacket. Feeling sick? Tell the ranger now.",
+      "markerId": null,
+      "pictureSteps": [
+        "Strong shoes, long trousers",
+        "Water and a rain jacket",
+        "Feeling sick? Tell the ranger"
+      ],
+      "picture": "",
+      "audioDescription": "Stop 2. Before we walk. Check that you are wearing strong shoes and long trousers. Make sure you have water and a rain jacket, because it can rain in the forest at any time. If you feel sick, or you have a cold or a cough, tell the ranger now, before we leave. Gorillas can catch illnesses from people. CHECK: confirm the rangers’ rule for visitors who are unwell.",
+      "audioMore": "Long trousers protect your legs from stinging nettles and ants on the path. CHECK: ask the rangers whether gloves and walking sticks are offered at the hut.",
+      "signText": "Strong shoes, water, a rain jacket; if you feel sick, tell the ranger now.",
+      "sensoryNote": "The hut is still busy here. Rain on the roof can be loud.",
+      "touchNote": "Nothing to touch at this stop. Check your own shoes and bag."
+    },
+    {
+      "position": 3,
+      "title": "The forest walk",
+      "text": "The path is muddy, steep and slippery. Walk slowly behind the ranger and keep to the path. You can ask for a break at any time.",
+      "simpleText": "The path is muddy and steep. Walk slowly behind the ranger. Ask for a break any time.",
+      "markerId": null,
+      "pictureSteps": [
+        "Walk behind the ranger",
+        "Go slowly",
+        "Ask for a break"
+      ],
+      "picture": "/media/gor1-picture-s1.svg",
+      "audioDescription": "Stop 3. The forest walk. The path goes up and down through thick forest. It is muddy, steep and slippery in places, with roots and stones underfoot. Walk slowly, stay behind the ranger, and keep to the path. You can ask for a break at any time: tap I need a break on your phone, or tell the ranger, and the whole group stops.",
+      "audioMore": "Porters can carry your bag and give you a hand on steep parts. CHECK: confirm with the park that porters are available and what they cost.",
+      "signText": "The path is muddy and steep; walk slowly behind the ranger, and rest any time.",
+      "sensoryNote": "The forest is shaded and quiet, with birdsong. It can be cold and wet, and the path is slippery.",
+      "touchNote": "You may hold the ranger’s hand or arm on steep parts. Do not grab plants beside the path: some sting. CHECK: confirm with the rangers that they offer a hand on steep parts."
+    },
+    {
+      "position": 4,
+      "title": "Stay seven metres away",
+      "text": "Always stay at least seven metres from the gorillas. If a gorilla comes closer, slowly step back. Never touch them.",
+      "simpleText": "Stay seven metres from the gorillas. If one comes closer, step back slowly. Never touch.",
+      "markerId": null,
+      "pictureSteps": [
+        "Stay seven metres away",
+        "Gorilla comes closer? Step back slowly",
+        "Never touch"
+      ],
+      "picture": "/media/gor1-picture-s2.svg",
+      "audioDescription": "Stop 4. Keep your distance. Seven metres is about the length of two cars, end to end. Stay at least that far from the gorillas at all times. If a gorilla walks towards you, take slow steps back, and the ranger will help you. Never touch a gorilla, even if it comes very close or touches you first.",
+      "audioMore": "Young gorillas are curious and sometimes walk up to people. Stay calm, step back slowly, and let the ranger guide you.",
+      "signText": "Always stay seven metres away; if one comes closer, step back; never touch.",
+      "sensoryNote": "The group stands close together and very still here. Gorillas may move suddenly.",
+      "touchNote": "Do not touch the gorillas or the plants they are eating. Keep your hands close to your body."
+    },
+    {
+      "position": 5,
+      "title": "How to behave near the gorillas",
+      "text": "Speak quietly and move slowly. Do not point at the gorillas or stare into their eyes. If a gorilla charges, crouch down, look away and stay still. Follow the ranger.",
+      "simpleText": "Be quiet. Move slowly. No pointing or staring. If a gorilla runs at you: crouch, look away, stay still.",
+      "markerId": null,
+      "pictureSteps": [
+        "Speak softly",
+        "Move slowly",
+        "No pointing, no staring",
+        "Charge? Crouch, look away"
+      ],
+      "picture": "/media/gor1-picture-s3.svg",
+      "audioDescription": "Stop 5. Near the gorillas. When you are with the family, speak in a quiet voice and move slowly. Do not point at the gorillas, and do not look straight into their eyes. If a gorilla runs towards you, crouch down, look at the ground and stay still until it moves away. The ranger stays beside the group and tells you what to do.",
+      "audioMore": "A charge is usually a warning, not an attack. The big male, the silverback, may beat his chest or run past to show he is in charge. Staying low and still tells him you are no threat.",
+      "signText": "Be quiet and move slowly; if a gorilla charges, crouch, look away, stay still.",
+      "sensoryNote": "Everyone is very quiet here. Gorillas may make sudden loud sounds, such as chest beating or grunting.",
+      "touchNote": "Do not touch the gorillas. Keep your hands close to your body."
+    },
+    {
+      "position": 6,
+      "title": "Photos and leaving",
+      "text": "You may take photos, but never with flash. Keep your phone on silent. When the hour is over, we all walk back together.",
+      "simpleText": "Photos are OK. No flash. Phone on silent. We walk back together.",
+      "markerId": null,
+      "pictureSteps": [
+        "Photos without flash",
+        "Phone on silent",
+        "Walk back together"
+      ],
+      "picture": "/media/gor1-picture-s4.svg",
+      "audioDescription": "Stop 6. Photos and leaving. You may take photos, but turn off the flash first, because a bright flash can frighten the gorillas. Keep your phone on silent so it does not ring near them. When the hour is over, the ranger tells the group, and we all walk back to the briefing hut together. Nobody stays behind or walks back alone.",
+      "audioMore": "Back at the hut, you can ask the ranger more about the gorilla family you met. CHECK: ask the park whether visitors receive a trekking certificate.",
+      "signText": "No flash photos, phone on silent, and we all walk back together.",
+      "sensoryNote": "Camera clicks and phone sounds can startle the gorillas, so the group keeps phones silent.",
+      "touchNote": "Nothing to touch at this stop."
+    }
+  ],
+  "visitInfo": {
+    "quietSpace": "The bench behind the briefing hut. Tell the ranger and you can rest there before or after the walk. CHECK: confirm the quiet bench with the rangers.",
+    "areas": [
+      {
+        "name": "Briefing hut",
+        "photo": "",
+        "description": "You meet your group and the ranger here. It is outdoors, under a roof, and can be busy.",
+        "loud": 2,
+        "bright": 2,
+        "busy": 3
+      },
+      {
+        "name": "Forest walk",
+        "photo": "/media/gor1-picture-s1.svg",
+        "description": "About one hour on a muddy, steep path through shaded forest. The ranger walks in front.",
+        "loud": 1,
+        "bright": 1,
+        "busy": 2
+      },
+      {
+        "name": "Gorilla family",
+        "photo": "/media/gor1-picture-s2.svg",
+        "description": "One hour with the family, seven metres away. Everyone is very quiet; gorillas may make sudden sounds.",
+        "loud": 2,
+        "bright": 1,
+        "busy": 2
+      }
+    ]
+  }
+}
