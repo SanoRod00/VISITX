@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, TriangleAlert, X } from 'lucide-react';
-import { ForestCutout } from '../components/ForestCutout';
+import { Check } from 'lucide-react';
 import { FORMATS } from '../components/formats';
 import { logEvent } from '../engine';
 import { useSettings } from '../state/settings';
@@ -11,15 +10,12 @@ import type { Format } from '../types';
 const TITLE = 'How would you like to receive information?';
 
 // V2, the most important screen. We ask about preference, never about disability.
+// Phone v3: one big colour tile per format; a tap chooses it and goes on (the saved one is marked).
 export function FormatScreen() {
   const settings = useSettings();
   const navigate = useNavigate();
   const { data } = useTour();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [choice, setChoice] = useState<Format | null>(settings.format);
-  const [missing, setMissing] = useState(false);
-
-  const chosen = FORMATS.find((f) => f.id === choice);
 
   useEffect(() => {
     // Same as Screen: focus the h1 so screen readers start at the top.
@@ -27,117 +23,70 @@ export function FormatScreen() {
     document.title = `${TITLE} · VisitX`;
   }, []);
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!choice) {
-      setMissing(true);
-      return;
-    }
-    settings.update({ format: choice });
-    logEvent('format', { format: choice });
+  const choose = (format: Format) => {
+    settings.update({ format });
+    logEvent('format', { format });
     navigate('/ready');
   };
 
   return (
-    <div className="paper-page format-page">
-      <div className="paper-window format-window">
-        <div className="format-band">
-          <ForestCutout variant="band" className="paper-art paper-art-phone" />
-          <ForestCutout variant="side" className="paper-art paper-art-wide" />
-        </div>
+    <main className="format-v3">
+      {data && (
+        <p className="tabpage-eyebrow">
+          {data.tour.venue} · {data.tour.title}
+        </p>
+      )}
+      <h1 ref={headingRef} tabIndex={-1}>
+        {TITLE}
+      </h1>
+      <p className="tabpage-lede">Pick one. You can change it any time in Settings.</p>
 
-        <main className="format-main">
-          <form onSubmit={onSubmit} className="format-form">
-            <div className="format-head">
-              <div className="brand">
-                <span className="brand-mark" aria-hidden="true">
-                  <X size={20} strokeWidth={2.6} />
+      <ul className="format-tiles">
+        {FORMATS.map((f) => {
+          const Icon = f.icon;
+          const chosen = settings.format === f.id;
+          return (
+            <li key={f.id} className={`format-tile-item is-${f.id}`}>
+              <button
+                type="button"
+                className="format-tile"
+                aria-pressed={chosen}
+                onClick={() => choose(f.id)}
+                style={{ '--tile': f.color, '--tile-tint': f.tint, '--tile-light': f.light } as CSSProperties}
+              >
+                <span className="format-tile-icon" aria-hidden="true">
+                  <Icon size={28} strokeWidth={2} />
                 </span>
-                <span className="brand-name">VisitX</span>
-              </div>
-              {data && <p className="format-eyebrow">{data.tour.title}</p>}
-            </div>
-
-            <div className="format-title">
-              <h1 ref={headingRef} tabIndex={-1}>
-                {TITLE}
-              </h1>
-              <p>Choose one. You can change it any time.</p>
-            </div>
-
-            <fieldset className="format-options" aria-describedby={missing ? 'format-missing' : undefined}>
-              <legend className="visually-hidden">Choose a format</legend>
-              {FORMATS.map((f) => {
-                const Icon = f.icon;
-                const selected = choice === f.id;
-                return (
-                  <label
-                    key={f.id}
-                    className={`format-option${selected ? ' is-selected' : ''}`}
-                    style={{ '--fmt': f.color, '--fmt-tint': f.tint } as CSSProperties}
-                  >
-                    <input
-                      type="radio"
-                      name="format"
-                      value={f.id}
-                      checked={selected}
-                      onChange={() => {
-                        setChoice(f.id);
-                        setMissing(false);
-                      }}
-                    />
-                    <span className="format-icon" aria-hidden="true">
-                      <Icon size={26} strokeWidth={2} />
-                    </span>
-                    <span className="format-text">
-                      <span className="format-label">{f.label}</span>
-                      <span className="format-description">{f.description}</span>
-                    </span>
-                    <span className="format-check" aria-hidden="true">
-                      {selected && <Check size={16} strokeWidth={3} />}
-                    </span>
-                  </label>
-                );
-              })}
-            </fieldset>
-
-            <div className="format-actions">
-              <label className="switch-card">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={settings.calm}
-                  onChange={(e) => settings.update({ calm: e.target.checked })}
-                />
-                <span className="switch-text">
-                  <span className="switch-label">Calm mode</span>
-                  <span className="switch-hint">No motion, no autoplay, softer colours</span>
+                <span className="format-tile-text">
+                  <span className="format-tile-label">{f.label}</span>
+                  <span className="format-tile-line">{f.description}</span>
                 </span>
-                <span className="switch-track" aria-hidden="true">
-                  <span className="switch-thumb" />
-                </span>
-              </label>
-
-              <div className="format-submit">
-                {missing && (
-                  <p id="format-missing" className="error" role="alert">
-                    <TriangleAlert aria-hidden="true" size={20} strokeWidth={2.4} />
-                    Please choose one option.
-                  </p>
+                {chosen && (
+                  <span className="format-tile-check" aria-hidden="true">
+                    <Check size={16} strokeWidth={3} />
+                  </span>
                 )}
-                <button
-                  className="button button-pill"
-                  type="submit"
-                  style={chosen ? ({ '--pill': chosen.color } as CSSProperties) : undefined}
-                >
-                  {chosen ? `Continue with ${chosen.label.toLowerCase()}` : 'Continue'}
-                  <ArrowRight aria-hidden="true" size={20} strokeWidth={2.4} />
-                </button>
-              </div>
-            </div>
-          </form>
-        </main>
-      </div>
-    </div>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <label className="switch-card is-card">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={settings.calm}
+          onChange={(e) => settings.update({ calm: e.target.checked })}
+        />
+        <span className="switch-text">
+          <span className="switch-label">Calm mode</span>
+          <span className="switch-hint">No motion, no autoplay, softer colours</span>
+        </span>
+        <span className="switch-track" aria-hidden="true">
+          <span className="switch-thumb" />
+        </span>
+      </label>
+    </main>
   );
 }

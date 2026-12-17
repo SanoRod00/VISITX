@@ -77,7 +77,8 @@ export function ReadyScreen() {
 
   const begin = () => {
     if (!started) start();
-    navigate('/tour');
+    // Phone v3: the tour opens on the full stop; closing it shows the Tour tab.
+    navigate('/tour/stop');
   };
 
   const fmt = FORMATS.find((f) => f.id === format)!;
