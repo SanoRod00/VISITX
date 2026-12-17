@@ -92,6 +92,10 @@ GOR_JOIN_CODE = "GOR1"
 # {"areas": [{"name", "photo", "description", "loud", "bright", "busy"}],
 #  "quietSpace": "..."}, loud, bright and busy from 1 to 3 (docs/SPEC.md).
 # The demo tours' copies of visitInfo in their docs/demo files.
+# A tour's optional type, for the visit app's Explore tab (docs/SPEC.md):
+# museum, park, city-walk, event or other; blank shows as Other.
+TYPE_HELP = ("museum, park, city-walk, event or other. Explore groups tours "
+             "by it; blank shows as Other. Optional.")
 VISIT_INFO_HELP = ("Know before you go, as JSON: areas (name, photo, "
                    "description, loud, bright and busy from 1 to 3) and "
                    "quietSpace. Optional.")
@@ -133,7 +137,7 @@ class SetupPage(App):
     missing = State([])        # labels of the tables not found here
     replies_need_ref = State(False)  # visitx-replies made before its ref column
     stops_need_fields = State(False)  # visitx-stops made before its notes
-    tours_need_fields = State(False)  # visitx-tours made before visit_info
+    tours_need_fields = State(False)  # visitx-tours made before visit_info or type
     updates = State(0)         # how many tables need a new column
     demo_loaded = State(False)
     demo_venues = State(0)     # rows with the demo venue ref (1 when right)
@@ -214,9 +218,9 @@ class SetupPage(App):
         self.tours_need_fields = False
         if self.t_tours != "":
             got = await workpeg.get_table(self.t_tours)
-            self.tours_need_fields = not any(
-                c.get("id", "") == "visit_info"
-                for c in (got.get("columns", []) or []))
+            ids = [c.get("id", "") for c in (got.get("columns", []) or [])]
+            self.tours_need_fields = not ("visit_info" in ids
+                                          and "type" in ids)
         self.updates = len([x for x in [self.replies_need_ref,
                                         self.stops_need_fields,
                                         self.tours_need_fields] if x])
@@ -363,22 +367,30 @@ class SetupPage(App):
                 {"id": "visit_info", "name": "Know before you go",
                  "type": "text", "position": 6000,
                  "description": VISIT_INFO_HELP},
+                {"id": "type", "name": "Type", "type": "text",
+                 "position": 6500, "description": TYPE_HELP},
             ],
         })
         self.t_tours = made["uuid"]
 
     async def add_tour_fields(self):
         """Give a visitx-tours table made before the optional visit_info
-        column that column. Additive only, as add_stop_fields."""
+        and type columns those columns. Additive only, as add_stop_fields."""
         got = await workpeg.get_table(self.t_tours)
         columns = got.get("columns", [])
         if columns is None:
             columns = []
+        added = []
         if not any(c.get("id", "") == "visit_info" for c in columns):
-            await workpeg.update_table(self.t_tours, {"columns": columns + [
-                {"id": "visit_info", "name": "Know before you go",
-                 "type": "text", "position": 6000,
-                 "description": VISIT_INFO_HELP}]})
+            added = added + [{"id": "visit_info", "name": "Know before you go",
+                              "type": "text", "position": 6000,
+                              "description": VISIT_INFO_HELP}]
+        if not any(c.get("id", "") == "type" for c in columns):
+            added = added + [{"id": "type", "name": "Type", "type": "text",
+                              "position": 6500, "description": TYPE_HELP}]
+        if len(added) > 0:
+            await workpeg.update_table(self.t_tours,
+                                       {"columns": columns + added})
         self.tours_need_fields = False
 
     async def ensure_visit_info(self, tour_ref, text):
@@ -402,12 +414,36 @@ class SetupPage(App):
         data["visit_info"] = text
         await workpeg.update_row(self.t_tours, tour["id"], {"data": data})
 
+    async def ensure_type(self, tour_ref, value):
+        """Give one demo tour its type when its type is blank, copying
+        every other column. A venue's own choice is never overwritten."""
+        if self.t_tours == "" or self.tours_need_fields:
+            return
+        tours = await workpeg.get_rows(self.t_tours, limit=ROW_WINDOW)
+        tour = next((t for t in tours
+                     if t["data"].get("ref", "") == tour_ref), None)
+        if tour is None:
+            return
+        raw = tour["data"].get("type", "")
+        if raw is not None and f"{raw}".strip() != "":
+            return
+        self.step = "adding a type to " + tour_ref
+        data = {}
+        for key in tour["data"]:
+            data[key] = tour["data"][key]
+        data["type"] = value
+        await workpeg.update_row(self.t_tours, tour["id"], {"data": data})
+
     async def ensure_demo_visit_info(self):
         """The three demo tours' visit_info, from visitInfo in
-        docs/demo/demo-tour.json, hack-venue.json and gorilla-trek.json."""
+        docs/demo/demo-tour.json, hack-venue.json and gorilla-trek.json,
+        and their types for Explore."""
         await self.ensure_visit_info(DEMO_TOUR_REF, DEMO_VISIT_INFO)
         await self.ensure_visit_info(HACK_TOUR_REF, HACK_VISIT_INFO)
         await self.ensure_visit_info(GOR_TOUR_REF, GOR_VISIT_INFO)
+        await self.ensure_type(DEMO_TOUR_REF, "museum")
+        await self.ensure_type(HACK_TOUR_REF, "event")
+        await self.ensure_type(GOR_TOUR_REF, "park")
 
     async def create_stops(self):
         made = await workpeg.create_table({
@@ -1631,7 +1667,8 @@ class SetupPage(App):
                          "Set up to add them; no row changes.",
                          variant="muted", visible=self.stops_need_fields),
                     Text(f"{TOURS} needs its new optional Know before you "
-                         "go column. Press Set up to add it; no row changes.",
+                         "go and Type columns. Press Set up to add them; no "
+                         "row changes.",
                          variant="muted", visible=self.tours_need_fields),
                     Row(
                         Expanded(Text("Demo tour DEMO1", weight="semibold")),
