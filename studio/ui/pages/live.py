@@ -1,5 +1,5 @@
 """Live tour (/live): the guide's screen for one tour, picked by join code
-(DEMO1 by default; HACK1 and GOR1 are the other demo tours). The picker
+(DEMO1 by default; HACK1, GOR1 and TREK1 are the other demo tours). The picker
 lists every tour with a join code, so a tour appears once Setup loads it.
 The join code, the share links and the QR code follow the picked tour.
 
@@ -1025,7 +1025,7 @@ class LivePage(App):
                 self.tour_picker(),
                 EmptyState(
                     "map-2", "This tour is not loaded",
-                    "Load the demo tours (DEMO1, HACK1, GOR1) on the Setup "
+                    "Load the demo tours (DEMO1, HACK1, GOR1, TREK1) on the Setup "
                     "page.",
                     Button("Go to Setup", on_click=self.open_setup),
                 ),

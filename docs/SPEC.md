@@ -349,11 +349,16 @@ app says the venue has not added it yet.
   `-4`), sign language `asl`. Its pictures are her drawings, copied into `cloud/media` by
   `scripts/gor1_pictures.py` and published as `/media/gor1-picture-sN.svg`. No sign clips: her
   `sign-sN.mp4` files are placeholders and are never published.
+- `TREK1`: `docs/demo/gorilla-trekking.json`, "Gorilla trekking briefing" at "Volcanoes National
+  Park (demo)" (venue `volcanoes-national-park-demo`, tour `gorilla-trekking-briefing`, stops
+  `gorilla-trekking-briefing-1` to `-6`), sign language `asl`, type `park`. Stops 1, 3, 4, 5 and
+  6 use the GOR1 drawings as pictures; stop 2 shows its picture steps. Sign clips come only from
+  `scripts/make_demo_clips.py --tour docs/demo/gorilla-trekking.json`.
 
 Each file's `visitInfo` is the tour's Know before you go; Setup writes it to `visit_info`
 while that column is blank.
 
-All three are copied into `studio/ui/pages/setup.py` (a peg cannot read `docs/`); keep them the same.
+All four are copied into `studio/ui/pages/setup.py` (a peg cannot read `docs/`); keep them the same.
 The Live page picks the tour by join code; the join code, share links and QR follow it.
 
 ## Share links
