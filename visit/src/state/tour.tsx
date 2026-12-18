@@ -91,10 +91,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
       onCaption: ({ text, final }) => {
         if (final) setCaptions((c) => [...c.slice(-19), text]);
       },
-      onAlert: (a) => {
-        setAlert(a);
-        if ('vibrate' in navigator) navigator.vibrate(400);
-      },
+      // [Sano] AlertOverlay vibrates when any alert appears (this one or a sound alert).
+      onAlert: (a) => setAlert(a),
       onEnd: () => setEnded(true),
     }, { format }); // [Sano] the guide's Live page counts phones by format
 
