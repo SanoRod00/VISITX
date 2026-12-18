@@ -1,6 +1,6 @@
-/* Phone v3 (docs/design/phone-v3): the tabs, the "Now on tour" bar, sheets, Explore, the
-   format tiles and dark mode. Tokens from docs/design/README.md. The paper-forest screens
-   (Join, Ready, End) keep their own look; dark mode covers the screens below. */
+/* Phone v3 (docs/design/phone-v3 and phone-v3b): the tabs, the "Now on tour" bar, sheets,
+   Explore, the format tiles, Join, Ready, Know before you go, Alert, End and dark mode. Tokens
+   from docs/design/README.md. */
 
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -20,7 +20,7 @@
 }
 
 /* Dark: the forest bento colours, scoped to the v3 screens so the paper pages stay as drawn. */
-:root[data-theme='dark'] :is(.tabs-app, .format-v3, .preview-sheet) {
+:root[data-theme='dark'] :is(.tabs-app, .format-v3, .preview-sheet, .v3-page) {
   --bg: #0b2a20;
   --surface: #12342a;
   --surface-2: #1a4236;
@@ -42,18 +42,23 @@
   color-scheme: dark;
 }
 
-:root[data-theme='dark'][data-calm='true'] :is(.tabs-app, .format-v3, .preview-sheet) {
+:root[data-theme='dark'][data-calm='true'] :is(.tabs-app, .format-v3, .preview-sheet, .v3-page) {
   --bg: #0f2a22;
   --accent: #d5e3da;
   --accent-soft: #1b3a30;
   --now-bg: #1b3a30;
 }
 
+/* Join, Ready, Know before you go and End: their error text, readable on the dark forest. */
+:root[data-theme='dark'] .v3-page {
+  --danger: #ffb4a8;
+}
+
 :root[data-theme='dark'] body {
   background: #0b2a20;
 }
 
-:root[data-theme='dark'] :is(.tabs-app, .format-v3, .preview-sheet) .switch-card {
+:root[data-theme='dark'] :is(.tabs-app, .format-v3, .preview-sheet, .v3-page) .switch-card {
   background: var(--surface);
   border-color: var(--line);
 }
@@ -1225,6 +1230,711 @@ html:has(.sheet-layer) {
 @media (prefers-reduced-motion: reduce) {
   :is(.sheet, .sheet-scrim, .format-tile, .upcard, .reply-card-v3, .nowbar-open, .nowbar-play, .pill-button, .tourrow, .stoprow) {
     animation: none;
+    transition: none;
+  }
+}
+
+/* ============================================================ phone v3b: Join, Ready, Know
+   before you go, Alert and End (docs/design/phone-v3b) */
+
+/* ------------------------------------------------------------ page frame */
+
+.v3-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: 34rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.v3-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-content: start;
+  padding: 1.25rem 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.v3-body h1 {
+  font-size: 2rem;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.v3-body > .tabpage-lede {
+  margin-top: -0.5rem;
+}
+
+.v3-wide {
+  width: 100%;
+  min-height: 3.5rem;
+  font-size: 1.0625rem;
+}
+
+/* The forest, as a cover band: the brand moment of Join and End, not the whole page. */
+.v3-cover {
+  position: relative;
+  height: 11rem;
+  margin: 0 0.75rem;
+  margin-top: max(0.75rem, env(safe-area-inset-top));
+  overflow: hidden;
+  border-radius: 1.75rem;
+  background: #163f2d;
+}
+
+.v3-cover.is-short {
+  height: 7.5rem;
+}
+
+.v3-cover-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Calm: the forest goes quieter, like the rest of calm mode. */
+:root[data-calm='true'] .v3-cover-art {
+  filter: saturate(0.55) brightness(1.04);
+}
+
+.v3-cover-art svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* On a dark glass pill: the forest behind it runs from pale paper to deep green. */
+.v3-brand {
+  position: absolute;
+  top: 0.875rem;
+  left: 0.875rem;
+  padding: 0.25rem 0.875rem 0.25rem 0.25rem;
+  border-radius: 999px;
+  background: rgba(11, 42, 32, 0.88);
+}
+
+.v3-brand .brand-name {
+  color: #fbf7ef;
+}
+
+/* Sticky action at the bottom of a page (Ready's Start). */
+.v3-footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.v3-top {
+  padding: max(1rem, env(safe-area-inset-top)) 1rem 0;
+}
+
+.v3-top .tour-close {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+/* A card that leads somewhere (Browse tours, See what to expect, Find another tour). */
+.v3-card-link {
+  margin: 0;
+  padding: 0.75rem 0.875rem 0.75rem 0.75rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v3-card-link > .v3-link-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.875rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+:root[data-theme='dark'] .v3-link-icon {
+  color: var(--ink);
+}
+
+.v3-card-link > .v3-link-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.v3-link-title {
+  font-weight: 700;
+}
+
+.v3-link-hint {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------ Join */
+
+.join-v3-formats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.join-v3-formats li {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  /* A label never splits ("Caption / s"): at 320 px it may run into the gap instead. */
+  overflow-wrap: normal;
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.join-v3-format-icon {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 3.25rem;
+  aspect-ratio: 1;
+  border-radius: 1rem;
+}
+
+.join-v3-formats .is-sign .join-v3-format-icon { background: #ede7fb; color: #5b21b6; }
+.join-v3-formats .is-audio .join-v3-format-icon { background: #e3eafc; color: #1d4ed8; }
+.join-v3-formats .is-picture .join-v3-format-icon { background: #e4f2ea; color: #1f6b43; }
+.join-v3-formats .is-captions .join-v3-format-icon { background: #fbefe0; color: #9a4a06; }
+.join-v3-formats .is-text .join-v3-format-icon { background: #e8ecf1; color: #334155; }
+
+:root[data-theme='dark'] .join-v3-formats .is-sign .join-v3-format-icon { background: #33245a; color: #d8cbfb; }
+:root[data-theme='dark'] .join-v3-formats .is-audio .join-v3-format-icon { background: #1e3263; color: #c9d7fb; }
+:root[data-theme='dark'] .join-v3-formats .is-picture .join-v3-format-icon { background: #1d4a35; color: #c8ecd6; }
+:root[data-theme='dark'] .join-v3-formats .is-captions .join-v3-format-icon { background: #4a3417; color: #f6d39b; }
+:root[data-theme='dark'] .join-v3-formats .is-text .join-v3-format-icon { background: #2a3a45; color: #d5dee8; }
+
+:root[data-calm='true'] .join-v3-format-icon {
+  filter: saturate(0.6);
+}
+
+/* The code box itself is today's (index.css .join-*): only its frame changes. */
+.join-v3-form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 1.5rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.join-v3-form .join-field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+/* ------------------------------------------------------------ Ready */
+
+.pack-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 1.5rem;
+  background: var(--now-bg);
+  color: var(--now-ink);
+}
+
+.pack-card-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.pack-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.875rem;
+  color: #fff;
+}
+
+.pack-card-icon.is-audio { background: #1d4ed8; }
+.pack-card-icon.is-sign { background: #5b21b6; }
+.pack-card-icon.is-picture { background: #1f6b43; }
+.pack-card-icon.is-captions { background: #9a4a06; }
+.pack-card-icon.is-text { background: #334155; }
+
+.pack-card-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.pack-card-title {
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+
+.pack-card-line,
+.pack-card-foot {
+  color: var(--now-ink-2);
+  font-weight: 600;
+}
+
+.pack-card-foot {
+  font-size: 0.875rem;
+}
+
+.pack-card-state {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  background: var(--amber);
+  color: #0f3d2e;
+}
+
+.pack-card-progress {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(251, 247, 239, 0.18);
+}
+
+.pack-card-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--amber);
+  transition: width 200ms var(--ease-out);
+}
+
+/* ------------------------------------------------------------ Know before you go */
+
+.area-v3-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.area-v3 {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem 0.75rem 1rem;
+  border-radius: 1.5rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.area-v3 > p {
+  padding: 0 0.25rem;
+  color: var(--ink-2);
+}
+
+.area-v3-photo {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 1rem;
+  background: var(--surface-2);
+}
+
+.area-v3-title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.25rem;
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+
+.area-v3-step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.625rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.9375rem;
+}
+
+.scales-v3 {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--surface-2);
+}
+
+.scale-v3 {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scale-v3 dt {
+  font-weight: 700;
+}
+
+/* The word comes first for a screen reader; on screen the meters line up in one column so the
+   three levels compare at a glance. The meaning never rests on the bars alone. */
+.scale-v3 dd {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.scale-v3-meter {
+  order: -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1.25rem);
+  gap: 0.1875rem;
+}
+
+.scale-v3-meter span {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+:root[data-theme='dark'] .scale-v3-meter span {
+  background: rgba(251, 247, 239, 0.22);
+}
+
+.scale-v3-meter.is-1 span:nth-child(-n + 1),
+.scale-v3-meter.is-2 span:nth-child(-n + 2),
+.scale-v3-meter.is-3 span:nth-child(-n + 3) {
+  background: var(--ink);
+}
+
+.quiet-v3 {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1rem;
+  border-radius: 1.5rem;
+  background: var(--accent-soft);
+}
+
+.quiet-v3 h2 {
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 750;
+}
+
+.quiet-v3-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.875rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------ Alert: unmistakable */
+
+/* Full screen, solid, the same in every mode (calm and dark do not soften it). Nothing moves.
+   The one action sits at the bottom, where a thumb is, and stays there at any text size. */
+.alert-v3 {
+  background: #a4161a;
+  color: #ffffff;
+}
+
+.alert-v3 .alert-inner {
+  max-width: 34rem;
+  padding: max(3rem, calc(env(safe-area-inset-top) + 2rem)) 1.5rem 0;
+}
+
+.alert-v3 h2 {
+  font-family: inherit;
+  /* As big as the screen allows, never so big that "Important" splits. */
+  font-size: min(3rem, 13vw);
+  font-weight: 800;
+  line-height: 1.02;
+}
+
+.alert-v3 .alert-message {
+  font-size: 1.5rem;
+  line-height: 1.35;
+}
+
+.alert-v3-action {
+  position: sticky;
+  bottom: 0;
+  margin: auto -1.5rem 0;
+  padding: 1rem 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+  background: #a4161a;
+}
+
+.alert-v3 .alert-button {
+  width: 100%;
+  min-height: 4rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  /* Never split a word of the one action, at any text size. */
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+/* Nothing on the alert moves or flashes: no transition, no press scale, no hover fade. */
+.alert-v3,
+.alert-v3 * {
+  animation: none !important;
+  transition: none !important;
+}
+
+.alert-v3 .alert-button:focus-visible {
+  outline: 4px solid #ffffff;
+  outline-offset: 4px;
+}
+
+/* ------------------------------------------------------------ End */
+
+.end-v3-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  margin-top: -2.75rem;
+  border: 4px solid var(--bg);
+  border-radius: 1.25rem;
+  background: var(--amber);
+  color: #0f3d2e;
+}
+
+.end-v3-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.end-v3-summary .pack-card-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.end-v3-summary-title {
+  font-weight: 750;
+}
+
+.end-v3-summary-line {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.end-v3-rating {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.end-v3-rating legend {
+  margin-bottom: 0.625rem;
+  font-weight: 650;
+}
+
+.end-v3-rating-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.end-v3-rate {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+  min-height: 5.5rem;
+  padding: 0.875rem 0.25rem;
+  border: 0;
+  border-radius: 1.25rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.end-v3-rate.is-good { background: #e4f2ea; color: #1f6b43; }
+.end-v3-rate.is-okay { background: #fbefe0; color: #8a4204; }
+.end-v3-rate.is-not-good { background: #e8ecf1; color: #334155; }
+
+:root[data-theme='dark'] .end-v3-rate.is-good { background: #1d4a35; color: #c8ecd6; }
+:root[data-theme='dark'] .end-v3-rate.is-okay { background: #4a3417; color: #f6d39b; }
+:root[data-theme='dark'] .end-v3-rate.is-not-good { background: #2a3a45; color: #d5dee8; }
+
+:root[data-calm='true'] .end-v3-rate {
+  filter: saturate(0.6);
+}
+
+.end-v3-thanks {
+  padding: 1rem;
+  border-radius: 1.25rem;
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+
+/* ------------------------------------------------------------ 200% text */
+
+:root[data-large-text='true'] .join-v3-formats {
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+}
+
+/* The code box keeps the full width at large text, as today: the card frame steps aside. */
+:root[data-large-text='true'] .join-v3-form {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-large-text='true'] .end-v3-rating-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-large-text='true'] .end-v3-rate {
+  min-height: 0;
+  grid-auto-flow: column;
+  justify-content: start;
+  padding: 0.75rem 1rem;
+}
+
+:root[data-large-text='true'] .scale-v3 {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.125rem;
+}
+
+:root[data-large-text='true'] .v3-cover {
+  height: 7rem;
+}
+
+:root[data-large-text='true'] .alert-v3 h2 {
+  font-size: min(2.25rem, 13vw);
+}
+
+:root[data-large-text='true'] .alert-v3 .alert-inner {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+:root[data-large-text='true'] .alert-v3-action {
+  margin-left: -1rem;
+  margin-right: -1rem;
+  padding: 0.75rem 1rem max(1rem, env(safe-area-inset-bottom));
+}
+
+:root[data-large-text='true'] .alert-v3 .alert-message {
+  font-size: 1.25rem;
+}
+
+:root[data-large-text='true'] .alert-v3 .alert-button {
+  /* Full size at large text: two whole lines ("I / understand") beat smaller words. */
+  font-size: 1.125rem;
+}
+
+:root[data-large-text='true'] .alert-v3 .alert-icon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 1rem;
+}
+
+/* At large text the words need the whole width: decorative icons step aside, as the Now bar's
+   thumbnail does on the tabs. */
+:root[data-large-text='true']
+  :is(.v3-link-icon, .end-v3-summary .pack-card-icon, .pack-card-row .pack-card-icon, .pack-card-state, .quiet-v3-icon) {
+  display: none;
+}
+
+/* Side padding gives way to the words at large text. */
+:root[data-large-text='true'] :is(.v3-body, .v3-footer) {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+/* The step number above the area's name, the meter under its word. */
+:root[data-large-text='true'] .area-v3-title {
+  display: grid;
+  justify-items: start;
+  gap: 0.375rem;
+}
+
+:root[data-large-text='true'] .scale-v3 dd {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+
+:root[data-large-text='true'] .scale-v3-meter {
+  order: 0;
+}
+
+:root[data-large-text='true'] :is(.scales-v3, .area-v3, .quiet-v3) {
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+}
+
+:root[data-large-text='true'] .end-v3-badge {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-top: -1.75rem;
+  border-width: 2px;
+  border-radius: 0.75rem;
+}
+
+/* ------------------------------------------------------------ motion */
+
+/* Press feedback only, as on the tabs; none in calm mode or with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-calm='true']) :is(.v3-card-link, .end-v3-rate) {
+    transition: transform 120ms var(--ease-out);
+  }
+  :root:not([data-calm='true']) :is(.v3-card-link, .end-v3-rate):active {
+    transform: scale(0.97);
+  }
+}
+
+:root[data-calm='true'] .pack-card-progress span {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pack-card-progress span {
     transition: none;
   }
 }

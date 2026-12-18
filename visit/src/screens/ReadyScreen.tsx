@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, ChevronRight, Download, Image, TriangleAlert } from 'lucide-react';
-import { ForestCutout } from '../components/ForestCutout';
+import { ArrowRight, Check, ChevronRight, Download, Image, RotateCcw, TriangleAlert } from 'lucide-react';
 import { FORMATS } from '../components/formats';
-import { ProgressBar } from '../components/ProgressBar';
 import { downloadPack } from '../engine';
 import { useAnnounce } from '../state/announcer';
 import { useSettings } from '../state/settings';
@@ -83,79 +81,82 @@ export function ReadyScreen() {
 
   const fmt = FORMATS.find((f) => f.id === format)!;
   const FormatIcon = fmt.icon;
+  const percent = total > 0 ? Math.round((loaded / total) * 100) : 0;
 
+  // [Sano] Phone v3b: the tour pack as one card in the Now bar's colours, Start at the bottom.
   return (
-    <div className="paper-page ready-page">
-      <div className="paper-window ready-window">
-        <div className="ready-band">
-          <ForestCutout variant="ready" className="paper-art" />
-        </div>
+    <main className="v3-page ready-v3">
+      <div className="v3-body">
+        <p className="tabpage-eyebrow">
+          {data.tour.venue} · {data.tour.title}
+        </p>
+        <h1 ref={headingRef} tabIndex={-1}>
+          {title}
+        </h1>
+        {done && <p className="tabpage-lede">Ready. This tour now works without internet.</p>}
+        {!done && !failed && (
+          <p className="tabpage-lede">Downloading your tour{total ? `, ${toSize(total)}` : ''}</p>
+        )}
 
-        <main className="ready-main">
-          <span className="ready-badge" aria-hidden="true">
-            {done ? <Check size={38} strokeWidth={2.8} /> : <Download size={34} strokeWidth={2.6} />}
-          </span>
-          <div className="ready-title">
-            <h1 ref={headingRef} tabIndex={-1}>
-              {title}
-            </h1>
-            {done && <p>Ready. This tour now works without internet.</p>}
-            {!done && !failed && <p>Downloading your tour{total ? `, ${toSize(total)}` : ''}</p>}
+        <section className="pack-card" aria-label="Your tour on this phone">
+          <div className="pack-card-row">
+            <span className={`pack-card-icon is-${fmt.id}`} aria-hidden="true">
+              <FormatIcon size={24} strokeWidth={2} />
+            </span>
+            <span className="pack-card-text">
+              <span className="pack-card-title">
+                {format === 'sign' ? 'Sign language, with captions' : fmt.label}
+              </span>
+              <span className="pack-card-line">{data.stops.length} stops</span>
+            </span>
+            <span className="pack-card-state" aria-hidden="true">
+              {done ? <Check size={22} strokeWidth={2.8} /> : <Download size={20} strokeWidth={2.4} />}
+            </span>
           </div>
+          <div
+            className="pack-card-progress"
+            role="progressbar"
+            aria-label="Download progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={done ? 100 : percent}
+          >
+            <span style={{ width: `${done ? 100 : percent}%` }} />
+          </div>
+          <p className="pack-card-foot">{done ? `Saved for offline · ${toSize(total)}` : `${percent}%`}</p>
+        </section>
 
-          {failed ? (
-            <>
-              <p className="error" role="alert">
-                <TriangleAlert aria-hidden="true" size={20} strokeWidth={2.4} />
-                The download stopped. Check your connection.
-              </p>
-              <button className="button button-pill button-pill-light" onClick={() => setAttempt((a) => a + 1)}>
-                Try again
-              </button>
-            </>
-          ) : done ? (
-            <>
-              <div className="ready-stats">
-                <div className="ready-stat" style={{ background: fmt.tint, color: fmt.color }}>
-                  <FormatIcon aria-hidden="true" size={24} strokeWidth={2} />
-                  <span className="ready-stat-value">{data.stops.length} stops</span>
-                  <span className="ready-stat-label">
-                    {format === 'sign' ? 'Sign language, with captions' : fmt.label}
-                  </span>
-                </div>
-                <div className="ready-stat ready-stat-size">
-                  <Download aria-hidden="true" size={24} strokeWidth={2} />
-                  <span className="ready-stat-value">{toSize(total)}</span>
-                  <span className="ready-stat-label">Saved for offline</span>
-                </div>
-              </div>
-              <ProgressBar value={1} max={1} label="Download progress" />
-            </>
-          ) : (
-            <ProgressBar value={loaded} max={total} label="Download progress" />
-          )}
+        {failed && (
+          <div className="tabpage-problem">
+            <p className="error" role="alert">
+              <TriangleAlert aria-hidden="true" size={20} strokeWidth={2.4} />
+              The download stopped. Check your connection.
+            </p>
+            <button type="button" className="pill-button is-quiet" onClick={() => setAttempt((a) => a + 1)}>
+              <RotateCcw aria-hidden="true" size={18} strokeWidth={2.2} />
+              Try again
+            </button>
+          </div>
+        )}
 
-          <button className="ready-expect" onClick={() => navigate('/before')}>
-            <span className="ready-expect-icon" aria-hidden="true">
-              <Image size={22} strokeWidth={2} />
-            </span>
-            <span className="ready-expect-text">
-              <span className="ready-expect-title">See what to expect</span>
-              <span className="ready-expect-hint">Photos, noise and crowd levels, quiet space</span>
-            </span>
-            <ChevronRight aria-hidden="true" size={20} strokeWidth={2.2} />
-          </button>
-
-          <button className="button button-pill ready-start" onClick={begin} disabled={!done}>
-            {started ? 'Back to the tour' : 'Start the tour'}
-            <ArrowRight aria-hidden="true" size={20} strokeWidth={2.4} />
-          </button>
-        </main>
-
-        <div className="paper-side">
-          <ForestCutout variant="wide" className="paper-art paper-art-wide" />
-        </div>
+        <button type="button" className="linkrow v3-card-link" onClick={() => navigate('/before')}>
+          <span className="v3-link-icon" aria-hidden="true">
+            <Image size={22} strokeWidth={2} />
+          </span>
+          <span className="v3-link-text">
+            <span className="v3-link-title">See what to expect</span>
+            <span className="v3-link-hint">Photos, noise and crowd levels, quiet space</span>
+          </span>
+          <ChevronRight aria-hidden="true" size={20} strokeWidth={2.2} />
+        </button>
       </div>
-    </div>
+
+      <div className="v3-footer">
+        <button type="button" className="pill-button v3-wide" onClick={begin} disabled={!done}>
+          {started ? 'Back to the tour' : 'Start the tour'}
+          <ArrowRight aria-hidden="true" size={20} strokeWidth={2.4} />
+        </button>
+      </div>
+    </main>
   );
 }
